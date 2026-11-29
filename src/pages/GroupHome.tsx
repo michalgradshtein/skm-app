@@ -5,6 +5,7 @@ import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
 import { Dialog, initials, TopBar } from '../ui';
 import { groupTitle } from './Groups';
+import { useMyPresence, usePresence } from '../presence';
 import type { Member, ZonePoi } from '../types';
 
 /** S3 · דף הקבוצה */
@@ -16,6 +17,9 @@ export function GroupHome() {
   const [editQ, setEditQ] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [draft, setDraft] = useState('');
+  // who is editing what: shown to the others, and their edit button waits (released on save, cancel or disconnect)
+  useMyPresence(user?.uid, group?.id, editQ ? 'group:question' : editName ? 'group:name' : 'group');
+  const presence = usePresence();
 
   useEffect(() => {
     if (!group) return;
@@ -44,6 +48,12 @@ export function GroupHome() {
     await updateDoc(gRef, upd);
     setEditQ(false);
   };
+  const editorOf = (field: 'name' | 'question') => {
+    const hit = Object.entries(presence).find(([id, p]) => id !== user.uid && p.online && p.groupId === group.id && p.view === `group:${field}`);
+    return hit ? members.find((m) => m.id === hit[0])?.name || 'מישהו מהקבוצה' : null;
+  };
+  const nameEditor = editorOf('name');
+  const qEditor = editorOf('question');
   const history = [...(group.questionHistory || [])].sort((a, b) => b.at.toMillis() - a.at.toMillis());
 
   return (
@@ -52,8 +62,9 @@ export function GroupHome() {
       <main className="page">
         <div className="row">
           <h1 style={{ fontSize: 32 }}>{groupTitle(group)}</h1>
-          {workOpen && <button className="btn quiet" onClick={() => { setDraft(group.name || ''); setEditName(true); }}>עריכת השם</button>}
+          {workOpen && <button className="btn quiet" disabled={!!nameEditor} onClick={() => { setDraft(group.name || ''); setEditName(true); }}>עריכת השם</button>}
         </div>
+        {workOpen && nameEditor && <p className="muted" role="status">שם הקבוצה בעריכה עכשיו אצל {nameEditor}.</p>}
         {!workOpen && <p className="voice">שם הקבוצה, שאלת החקר והאזור האישי ייפתחו במפגש. בינתיים אפשר לראות מי בקבוצה.</p>}
 
         <section className="card" aria-labelledby="q-label" style={{ padding: '24px 26px', gap: 12 }}>
@@ -64,11 +75,12 @@ export function GroupHome() {
             <p>עוד אין שאלת חקר. כדאי לנסח אותה יחד, בתוך הנושא של הקורס.</p>
           )}
           {workOpen && <div className="row">
-            <button className={group.question ? 'btn quiet' : 'btn'} onClick={() => { setDraft(group.question || ''); setEditQ(true); }}>
+            <button className={group.question ? 'btn quiet' : 'btn'} disabled={!!qEditor} onClick={() => { setDraft(group.question || ''); setEditQ(true); }}>
               {group.question ? 'עריכה' : 'כתיבת שאלת החקר'}
             </button>
             {history.length > 0 && <button className="btn quiet" onClick={() => setShowHistory(true)}>גרסאות קודמות ({history.length})</button>}
           </div>}
+          {workOpen && qEditor && <p className="muted" role="status">שאלת החקר בעריכה עכשיו אצל {qEditor}. אפשר לעזור בזום.</p>}
         </section>
 
         <div className="row">
