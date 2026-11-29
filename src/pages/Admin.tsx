@@ -20,6 +20,7 @@ export function Admin() {
   const [confirmClose, setConfirmClose] = useState(false);
   const [moving, setMoving] = useState<Member | null>(null);
   const [deleting, setDeleting] = useState<Group | null>(null);
+  const [removing, setRemoving] = useState<Member | null>(null);
 
   useEffect(() => {
     if (!course) return;
@@ -169,7 +170,7 @@ export function Admin() {
                       : <span className="chip" style={{ background: 'var(--minus-tint)', borderColor: 'var(--minus)', color: 'var(--ink)', fontSize: 13 }}>בלי קבוצה</span>}</td>
                     <td className="row" style={{ justifyContent: 'flex-end' }}>
                       <button className="btn quiet" onClick={() => setMoving(m)}>העברה</button>
-                      <button className="btn quiet" onClick={() => removeMember(m)}>הסרה</button>
+                      <button className="link-btn" style={{ color: 'var(--alert)' }} onClick={() => setRemoving(m)}>הסרה</button>
                     </td>
                   </tr>
                 );
@@ -185,6 +186,15 @@ export function Admin() {
           <div className="row">
             <button className="btn" onClick={async () => { await setPlay('closed'); setConfirmClose(false); }}>סגירה</button>
             <button className="btn quiet" onClick={() => setConfirmClose(false)}>ביטול</button>
+          </div>
+        </Dialog>
+      )}
+      {removing && (
+        <Dialog title={`להסיר את ${removing.name} מהקורס?`} onClose={() => setRemoving(null)}>
+          <p>אחרי ההסרה, החשבון הזה לא ייכנס יותר לקורס. אי אפשר לבטל את זה מכאן.</p>
+          <div className="row">
+            <button className="btn" style={{ background: 'var(--alert)', borderColor: 'var(--alert)' }} onClick={async () => { await removeMember(removing); setRemoving(null); }}>הסרה</button>
+            <button className="btn quiet" onClick={() => setRemoving(null)}>ביטול</button>
           </div>
         </Dialog>
       )}

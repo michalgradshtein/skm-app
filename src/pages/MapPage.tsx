@@ -461,10 +461,10 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 
   const turnCard = (
     <section aria-label="התור" style={{ border: isMyTurn ? '2px solid var(--action)' : '1.5px solid var(--purple-border)', borderRadius: 8,
-      background: isMyTurn ? 'var(--mint)' : 'var(--lilac)', padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <span style={{ fontSize: 19, fontWeight: 700, color: 'var(--ink)' }}>{turnTitle}</span>
+      background: isMyTurn ? 'var(--mint)' : 'var(--lilac)', padding: inFocus ? '6px 10px' : 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <span style={{ fontSize: inFocus ? 15 : 19, fontWeight: 700, color: 'var(--ink)' }}>{turnTitle}</span>
       {sessionOk && !currentOnline && !isMyTurn && st!.currentUid && <span className="error small">אין חיבור</span>}
-      {sessionOk && nextNames.length > 0 && <span className="small" style={{ color: 'var(--text-2)' }}>התור הבא: {nextNames[0]}{nextNames[1] ? ` · ואז: ${nextNames[1]}` : ''}</span>}
+      {!inFocus && sessionOk && nextNames.length > 0 && <span className="small" style={{ color: 'var(--text-2)' }}>התור הבא: {nextNames[0]}{nextNames[1] ? ` · ואז: ${nextNames[1]}` : ''}</span>}
       {!sessionOk && <span className="small">כשבניית המפה תיפתח, התור יתחיל ממי שנמצא.</span>}
       {isMyTurn && playOpen && st!.phase === 'turn' && !st!.actionDone && <>
         {!firstRoundDone && <span className="small">סבב ראשון: נקודת עניין אחת לכל מי שכאן.</span>}
@@ -487,7 +487,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
         <span className="small">החיבור של {nameOf(st!.currentUid)} נותק. אפשר לחכות שהחיבור יחזור, או להעביר את התור הלאה. בסבב הבא התור יגיע שוב ל{nameOf(st!.currentUid)}.</span>
         <button className="btn secondary" onClick={() => nextTurn(true)} disabled={busy}>העברת התור הלאה</button>
       </>}
-      <span className="small" style={{ color: 'var(--text-2)' }}>נמצאים עכשיו: {present.length || onlineIds.size}</span>
+      {!inFocus && <span className="small" style={{ color: 'var(--text-2)' }}>נמצאים עכשיו: {present.length || onlineIds.size}</span>}
     </section>
   );
 
@@ -800,10 +800,14 @@ function VotePanel({ c, poiName, onVote, busy, onHelp, uid, gPath }: { c: MapCau
         </div>
         <span style={{ fontWeight: 700 }}>2. על מה ההחלטה שלי מבוססת? <button className="link-btn" onClick={() => onHelp('evidence')} aria-label="על מה זה מבוסס?">?</button></span>
         <EvidencePicker value={ev} onChange={(e) => { setEv(e); setErr(''); }} idp="vote" label="על מה ההחלטה שלי מבוססת?" />
-        {err && <span className="error" role="alert">{err}</span>}
-        <button className="btn" disabled={busy} onClick={submit}>שליחת ההצבעה</button>
+        {/* pinned to the bottom of the side panel: always in view, even on a small window */}
+        <div style={{ position: 'sticky', bottom: -10, background: '#FFFFFF', padding: '8px 0 10px', display: 'flex', flexDirection: 'column', gap: 6, boxShadow: '0 -6px 8px -6px rgba(29,62,69,.18)' }}>
+          {err && <span className="error" role="alert">{err}</span>}
+          <button className="btn" disabled={busy} onClick={submit}>שליחת ההצבעה</button>
+          <span role="status">קולות שהגיעו: {t.yes + t.no + t.undecided} מתוך {t.voters}</span>
+        </div>
       </>}
-      <span role="status">קולות שהגיעו: {t.yes + t.no + t.undecided} מתוך {t.voters}</span>
+      {sent && !editing && <span role="status">קולות שהגיעו: {t.yes + t.no + t.undecided} מתוך {t.voters}</span>}
     </section>
   );
 }
