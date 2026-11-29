@@ -19,6 +19,10 @@ interface SessionValue {
   signIn: () => Promise<void>;
   logOut: () => Promise<void>;
   ackPrivacy: () => Promise<void>;
+  /** the student's own ID number (stored apart: only the student and the instructor can read it) */
+  idNumber: string | null;
+  detailsReady: boolean;
+  saveDetails: (name: string, idNumber: string) => Promise<void>;
 }
 
 const Ctx = createContext<SessionValue | null>(null);
@@ -81,6 +85,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return unsub;
   }, [user]);
 
+  // my private details: ID number, in a separate document only I and the instructor can read
+  const [idNumber, setIdNumber] = useState<string | null>(null);
+  const [detailsReady, setDetailsReady] = useState(false);
+  useEffect(() => {
+    if (!user) return;
+    setDetailsReady(false);
+    return onSnapshot(doc(db, coursePath, 'private', user.uid), (s) => { setIdNumber(s.exists() ? (s.data().idNumber as string) || null : null); setDetailsReady(true); },
+      () => setDetailsReady(true));
+  }, [user]);
+  const saveDetails = async (name: string, id: string) => {
+    if (!user) return;
+    await setDoc(doc(db, coursePath, 'private', user.uid), { idNumber: id, updatedAt: serverTimestamp() });
+    await updateDoc(doc(db, coursePath, 'members', user.uid), { name });
+  };
+
   // my group
   useEffect(() => {
     const gid = member?.groupId;
@@ -115,7 +134,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const ready = authReady && (!user || memberReady);
 
   return (
-    <Ctx.Provider value={{ ready, user, member, course, group, isInstructor, expired, workOpen, signInError, popupBlocked, signIn, logOut, ackPrivacy }}>
+    <Ctx.Provider value={{ ready, user, member, course, group, isInstructor, expired, workOpen, signInError, popupBlocked, signIn, logOut, ackPrivacy, idNumber, detailsReady, saveDetails }}>
       {children}
     </Ctx.Provider>
   );

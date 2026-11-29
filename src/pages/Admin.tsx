@@ -21,6 +21,7 @@ export function Admin() {
   const [moving, setMoving] = useState<Member | null>(null);
   const [deleting, setDeleting] = useState<Group | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
+  const [ids, setIds] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!course) return;
@@ -28,7 +29,8 @@ export function Admin() {
       setGroups(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Group, 'id'>) })).sort((x, y) => x.number - y.number)));
     const b = onSnapshot(collection(db, coursePath, 'members'), (s) =>
       setMembers(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Member, 'id'>) })).filter((m) => (m.email || '').toLowerCase() !== INSTRUCTOR_EMAIL).sort((x, y) => x.name.localeCompare(y.name, 'he'))));
-    return () => { a(); b(); };
+    const c = onSnapshot(collection(db, coursePath, 'private'), (s) => setIds(Object.fromEntries(s.docs.map((d) => [d.id, (d.data().idNumber as string) || '']))));
+    return () => { a(); b(); c(); };
   }, [!!course]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const createCourse = async () => {
@@ -159,13 +161,14 @@ export function Admin() {
               : <span className="chip" style={{ background: 'var(--plus-tint)', borderColor: 'var(--plus)', color: 'var(--ink)' }}>כולם בקבוצות</span>; })()}
           </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-            <thead><tr style={{ textAlign: 'right' }}><th>שם</th><th>מייל</th><th>קבוצה</th><th><span className="sr-only">פעולות</span></th></tr></thead>
+            <thead><tr style={{ textAlign: 'right' }}><th>שם</th><th>מייל</th><th>תעודת זהות</th><th>קבוצה</th><th><span className="sr-only">פעולות</span></th></tr></thead>
             <tbody>
               {members.filter((m) => !m.removed).map((m) => {
                 const g = groups.find((x) => x.id === m.groupId);
                 return (
                   <tr key={m.id} style={{ borderTop: '1px solid var(--divider)' }}>
                     <td style={{ padding: '6px 0' }}>{m.name}</td><td dir="ltr" style={{ textAlign: 'right' }}>{m.email}</td>
+                    <td dir="ltr" style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{ids[m.id] || <span className="small" style={{ color: 'var(--alert)', fontWeight: 600 }} dir="rtl">חסר</span>}</td>
                     <td>{g ? <span className="chip" style={{ background: 'var(--plus-tint)', borderColor: 'var(--plus)', color: 'var(--ink)', fontSize: 13 }}>{groupTitle(g)}</span>
                       : <span className="chip" style={{ background: 'var(--minus-tint)', borderColor: 'var(--minus)', color: 'var(--ink)', fontSize: 13 }}>בלי קבוצה</span>}</td>
                     <td className="row" style={{ justifyContent: 'flex-end' }}>

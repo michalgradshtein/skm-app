@@ -36,9 +36,12 @@ export function TopBar({ minimal = false }: { minimal?: boolean }) {
         </nav>
       )}
       {user && !minimal && (
+        <span className="row" style={{ gap: 12 }}>
+        {!isInstructor && member && <NavLink to="/details" style={{ fontSize: 14 }}>הפרטים שלי</NavLink>}
         <button className="avatar" onClick={logOut} title="יציאה" aria-label={`${initials(member?.name || '')} · ${member?.name || ''} · יציאה`}>
           {initials(member?.name || user.displayName || '')}
         </button>
+        </span>
       )}
     </header>
   );

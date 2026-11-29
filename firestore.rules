@@ -37,6 +37,15 @@ service cloud.firestore {
                       && (request.resource.data.groupId == resource.data.groupId || resource.data.groupId == null));
       }
 
+      // ID numbers: only the student and the instructor can read them. Not the group.
+      match /private/{uid} {
+        allow read: if isInstructor() || (signedIn() && request.auth.uid == uid);
+        allow create, update: if isInstructor() || (signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['idNumber', 'updatedAt'])
+          && request.resource.data.idNumber is string && request.resource.data.idNumber.matches('^[0-9]{9}$'));
+        allow delete: if isInstructor();
+      }
+
       match /groups/{g} {
         allow read: if signedIn();
         allow create, delete: if isInstructor();

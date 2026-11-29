@@ -9,9 +9,10 @@ import { Admin } from './pages/Admin';
 import { MapPage } from './pages/MapPage';
 import { InstructorMap, Live, Zones } from './pages/Instructor';
 import { useHealZone } from './heal';
+import { Details } from './pages/Details';
 
 function Gate() {
-  const { ready, user, member, course, isInstructor, expired, workOpen } = useSession();
+  const { ready, user, member, course, isInstructor, expired, workOpen, idNumber, detailsReady } = useSession();
   useHealZone();
   if (!ready) return <Loading />;
   if (!user) return <SignIn />;
@@ -31,12 +32,15 @@ function Gate() {
   if (member.removed) return <Message text="אין לחשבון הזה גישה לקורס. נראה לך שזו טעות? כדאי לכתוב למרצה." />;
   if (expired) return <Message text="הקורס הסתיים, והגישה לקבוצות נסגרה. תודה על המיפוי המשותף." />;
   if (!member.privacyAckAt) return <Privacy />;
+  if (!detailsReady) return <Loading />;
+  if (!idNumber) return <Details firstTime />;
   if (!course) return <Message text="הקורס עוד לא נפתח. כדאי לנסות שוב בעוד רגע." />;
   if (!member.groupId) {
     return (
       <Routes>
         <Route path="/demo" element={<MapPage demo />} />
         <Route path="/groups" element={<Groups />} />
+        <Route path="/details" element={<Details />} />
         <Route path="*" element={<Navigate to="/groups" replace />} />
       </Routes>
     );
@@ -44,6 +48,7 @@ function Gate() {
   return (
     <Routes>
       <Route path="/group" element={<GroupHome />} />
+      <Route path="/details" element={<Details />} />
       {workOpen && <>
         <Route path="/me" element={<MyZone />} />
         <Route path="/me/poi/:id" element={<PoiEdit />} />
