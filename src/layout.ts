@@ -6,45 +6,67 @@ cytoscape.use(fcose);
 export interface LNode { id: string; name: string; x: number; y: number; tag?: string }
 export interface LEdge { id: string; from: string; to: string }
 
-// Box sizes as drawn on the map (font 13px, 9px padding, 28px high), plus breathing room.
+// Box sizes as drawn on the map (font 13px, 9px padding, 28px high).
 const textW = (name: string) => Math.max(40, name.length * 7.4);
 const boxW = (name: string) => textW(name) + 18;
 const BOX_H = 30;
-const GAP = 28; // minimum free space between two POIs
+const GAP = 36;        // minimum free space between two POIs
+const EDGE_LEN = 200;  // ideal centre-to-centre length of a causeway: room for the arrow and the +/− badge
+const MIN_FREE = 70;   // a causeway needs at least this much visible line between its two POIs
 
-function headless(nodes: LNode[], edges: LEdge[]) {
-  return cytoscape({
-    headless: true,
-    styleEnabled: true,
-    elements: [
-      ...nodes.map((n) => ({ data: { id: n.id, w: boxW(n.name) + GAP, h: BOX_H + GAP }, position: { x: n.x, y: n.y } })),
-      ...edges.filter((e) => nodes.some((n) => n.id === e.from) && nodes.some((n) => n.id === e.to))
-        .map((e) => ({ data: { id: e.id, source: e.from, target: e.to } })),
-    ],
-    style: [{ selector: 'node', style: { width: 'data(w)', height: 'data(h)' } }],
-  });
-}
-
-function run(cy: cytoscape.Core, opts: Record<string, unknown>): Promise<void> {
-  return new Promise((resolve) => {
-    const l = cy.layout({
-      name: 'fcose', quality: 'proof', randomize: false, animate: false, fit: false,
-      nodeDimensionsIncludeLabels: false, uniformNodeDimensions: false,
-      nodeRepulsion: 60000, idealEdgeLength: 140, edgeElasticity: 0.45, gravity: 0.2, gravityRange: 3.8,
-      nodeSeparation: 120, numIter: 4000, tile: false, ...opts,
-    } as cytoscape.LayoutOptions);
-    l.one('layoutstop', () => resolve());
-    l.run();
-  });
-}
-
+type Pt = { x: number; y: number };
 type Box = { id: string; x: number; y: number; w: number; h: number; fixed: boolean };
-const boxOf = (n: LNode, fixed: boolean): Box => ({ id: n.id, x: n.x, y: n.y, w: boxW(n.name), h: BOX_H, fixed });
+const boxOf = (n: LNode, fixed = false): Box => ({ id: n.id, x: n.x, y: n.y, w: boxW(n.name), h: BOX_H, fixed });
+
+// ---------- geometry ----------
 const overlap = (a: Box, b: Box) => {
   const ox = (a.w + b.w) / 2 + GAP - Math.abs(a.x - b.x);
   const oy = (a.h + b.h) / 2 + GAP - Math.abs(a.y - b.y);
   return ox > 0 && oy > 0 ? { ox, oy } : null;
 };
+const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+function segsCross(p1: Pt, p2: Pt, p3: Pt, p4: Pt) {
+  const d1 = cross(p3, p4, p1), d2 = cross(p3, p4, p2), d3 = cross(p1, p2, p3), d4 = cross(p1, p2, p4);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+/** Does the segment p→q pass through box b (grown by pad)? */
+function segHitsBox(p: Pt, q: Pt, b: Box, pad = 10) {
+  const x1 = b.x - b.w / 2 - pad, x2 = b.x + b.w / 2 + pad, y1 = b.y - b.h / 2 - pad, y2 = b.y + b.h / 2 + pad;
+  let t0 = 0, t1 = 1;
+  const dx = q.x - p.x, dy = q.y - p.y;
+  for (const [pp, qq] of [[-dx, p.x - x1], [dx, x2 - p.x], [-dy, p.y - y1], [dy, y2 - p.y]] as const) {
+    if (pp === 0) { if (qq < 0) return false; continue; }
+    const r = qq / pp;
+    if (pp < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return true;
+}
+/** Visible line between two boxes along the centre line. */
+function freeLength(a: Box, b: Box) {
+  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+  const exit = (bx: Box) => Math.min(Math.abs(dx) > 0 ? (bx.w / 2) / (Math.abs(dx) / d) : Infinity, Math.abs(dy) > 0 ? (bx.h / 2) / (Math.abs(dy) / d) : Infinity);
+  return d - exit(a) - exit(b);
+}
+
+/** Lower is better: crossings, lines through POIs, too-short lines, overlaps. */
+function score(boxes: Map<string, Box>, edges: LEdge[]) {
+  let s = 0;
+  const es = edges.filter((e) => boxes.has(e.from) && boxes.has(e.to));
+  for (let i = 0; i < es.length; i++) {
+    const a = boxes.get(es[i].from)!, b = boxes.get(es[i].to)!;
+    for (const o of boxes.values()) if (o.id !== a.id && o.id !== b.id && segHitsBox(a, b, o)) s += 60;
+    const free = freeLength(a, b);
+    if (free < MIN_FREE) s += (MIN_FREE - free) * 0.6;
+    for (let j = i + 1; j < es.length; j++) {
+      const c = boxes.get(es[j].from)!, d = boxes.get(es[j].to)!;
+      if ([a.id, b.id].some((id) => id === c.id || id === d.id)) continue;
+      if (segsCross(a, b, c, d)) s += 12;
+    }
+  }
+  const bs = [...boxes.values()];
+  for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) if (overlap(bs[i], bs[j])) s += 80;
+  return s;
+}
 
 /** Push apart any POIs whose boxes overlap, moving only the ones not fixed. Deterministic. */
 function separate(boxes: Box[]) {
@@ -56,12 +78,10 @@ function separate(boxes: Box[]) {
       const o = overlap(a, b);
       if (!o) continue;
       moved = true;
-      // push along the axis that needs the smaller move; tie-break by id so every screen agrees
       const alongX = o.ox < o.oy * 2.5;
-      const sign = (alongX ? a.x - b.x : a.y - b.y) || (a.id < b.id ? 1 : -1);
+      const dir = Math.sign((alongX ? a.x - b.x : a.y - b.y) || (a.id < b.id ? 1 : -1));
       const d = (alongX ? o.ox : o.oy) + 1;
       const share = a.fixed || b.fixed ? 1 : 0.5;
-      const dir = Math.sign(sign);
       if (!a.fixed) { if (alongX) a.x += dir * d * share; else a.y += dir * d * share; }
       if (!b.fixed) { if (alongX) b.x -= dir * d * share; else b.y -= dir * d * share; }
     }
@@ -69,57 +89,105 @@ function separate(boxes: Box[]) {
   }
 }
 
-/** Nearest free spot to p for a new box, searching outward in rings. */
-function freeSpot(fresh: Box, others: Box[]): { x: number; y: number } {
-  const ok = (x: number, y: number) => others.every((o) => !overlap({ ...fresh, x, y }, o));
-  if (ok(fresh.x, fresh.y)) return { x: fresh.x, y: fresh.y };
-  for (let r = 30; r < 2000; r += 30) {
-    for (let k = 0; k < 16; k++) {
-      const a = (Math.PI * 2 * k) / 16;
-      const x = fresh.x + Math.cos(a) * r * 1.6, y = fresh.y + Math.sin(a) * r;
-      if (ok(x, y)) return { x, y };
-    }
-  }
-  return { x: fresh.x, y: fresh.y };
+// ---------- fCoSE ----------
+function headless(nodes: LNode[], edges: LEdge[]) {
+  return cytoscape({
+    headless: true,
+    styleEnabled: true,
+    elements: [
+      ...nodes.map((n) => ({ data: { id: n.id, w: boxW(n.name) + GAP, h: BOX_H + GAP }, position: { x: n.x, y: n.y } })),
+      ...edges.filter((e) => nodes.some((n) => n.id === e.from) && nodes.some((n) => n.id === e.to) && e.from !== e.to)
+        .map((e) => ({ data: { id: e.id, source: e.from, target: e.to } })),
+    ],
+    style: [{ selector: 'node', style: { width: 'data(w)', height: 'data(h)' } }],
+  });
+}
+function run(cy: cytoscape.Core, opts: Record<string, unknown>): Promise<void> {
+  return new Promise((resolve) => {
+    const l = cy.layout({
+      name: 'fcose', quality: 'proof', randomize: false, animate: false, fit: false,
+      nodeDimensionsIncludeLabels: false, uniformNodeDimensions: false,
+      nodeRepulsion: 90000, idealEdgeLength: EDGE_LEN, edgeElasticity: 0.45, gravity: 0.15, gravityRange: 3.8,
+      nodeSeparation: 140, numIter: 5000, tile: true, tilingPaddingVertical: 60, tilingPaddingHorizontal: 60, ...opts,
+    } as cytoscape.LayoutOptions);
+    l.one('layoutstop', () => resolve());
+    l.run();
+  });
 }
 
 /**
- * Place one new POI without moving the others (spec 8.2): start near its linked POIs,
- * else near POIs sharing its first tag, else the centre; existing POIs are fixed.
+ * Place one new POI without moving the others (spec 8.2).
+ * Candidates around its linked POIs (else its tag group, else the map's centre) are scored:
+ * no overlap, no line through another POI, no crossings, a line long enough for its badge.
  */
-export async function placeNewPoi(nodes: LNode[], edges: LEdge[], fresh: { id: string; name: string; tag?: string }, linkedTo: string[] = []): Promise<{ x: number; y: number }> {
+export async function placeNewPoi(nodes: LNode[], edges: LEdge[], fresh: { id: string; name: string; tag?: string }, linkedTo: string[] = []): Promise<Pt> {
   if (nodes.length === 0) return { x: 0, y: 0 };
   const mean = (ns: LNode[]) => ({ x: ns.reduce((s, n) => s + n.x, 0) / ns.length, y: ns.reduce((s, n) => s + n.y, 0) / ns.length });
   const linked = nodes.filter((n) => linkedTo.includes(n.id));
   const sameTag = fresh.tag ? nodes.filter((n) => n.tag === fresh.tag) : [];
   const base = linked.length ? mean(linked) : sameTag.length ? mean(sameTag) : mean(nodes);
-  const jitter = () => (Math.random() - 0.5) * 80;
-  let p = { x: base.x + jitter(), y: base.y + jitter() };
+  const fixed = new Map(nodes.map((n) => [n.id, boxOf(n, true)]));
+  const newEdges = linked.map((n, i) => ({ id: `new${i}`, from: n.id, to: fresh.id }));
+  const relevant = edges.concat(newEdges);
+  const w = boxW(fresh.name);
+
+  const cands: Pt[] = [];
+  // fCoSE's suggestion, with the others pinned
   try {
-    const cy = headless([...nodes, { ...fresh, x: p.x, y: p.y }], edges);
-    await run(cy, { fixedNodeConstraint: nodes.map((n) => ({ nodeId: n.id, position: { x: n.x, y: n.y } })) });
+    const cy = headless([...nodes, { ...fresh, x: base.x + 40, y: base.y + 30 }], relevant);
+    await run(cy, { tile: false, fixedNodeConstraint: nodes.map((n) => ({ nodeId: n.id, position: { x: n.x, y: n.y } })) });
     const q = cy.getElementById(fresh.id).position();
-    if (Number.isFinite(q.x) && Number.isFinite(q.y)) p = { x: q.x, y: q.y };
+    if (Number.isFinite(q.x) && Number.isFinite(q.y)) cands.push({ x: q.x, y: q.y });
     cy.destroy();
-  } catch { /* fall back to the start spot */ }
-  const spot = freeSpot({ id: fresh.id, x: p.x, y: p.y, w: boxW(fresh.name), h: BOX_H, fixed: false }, nodes.map((n) => boxOf(n, true)));
-  return { x: Math.round(spot.x), y: Math.round(spot.y) };
+  } catch { /* candidates below still work */ }
+  // rings around the base point
+  for (let r = linked.length ? EDGE_LEN * 0.8 : 120; r <= EDGE_LEN * 4; r += 40) {
+    for (let k = 0; k < 24; k++) {
+      const a = (Math.PI * 2 * k) / 24 + r / 97;
+      cands.push({ x: base.x + Math.cos(a) * r * 1.3, y: base.y + Math.sin(a) * r });
+    }
+  }
+  let best = cands[0] || base, bestS = Infinity;
+  for (const c of cands) {
+    const boxes = new Map(fixed);
+    const fb: Box = { id: fresh.id, x: c.x, y: c.y, w, h: BOX_H, fixed: false };
+    if ([...fixed.values()].some((o) => overlap(fb, o))) continue;
+    boxes.set(fresh.id, fb);
+    // score only what the new POI changes, plus a pull towards its linked POIs and the map
+    let s = score(boxes, relevant) - score(fixed, edges);
+    for (const n of linked) s += Math.abs(Math.hypot(n.x - c.x, n.y - c.y) - EDGE_LEN) * 0.08;
+    if (!linked.length) s += Math.hypot(base.x - c.x, base.y - c.y) * 0.03;
+    if (s < bestS) { bestS = s; best = c; }
+  }
+  return { x: Math.round(best.x), y: Math.round(best.y) };
 }
 
-/** "סידור המפה": re-run the layout for the whole map (one undo), then remove any overlap. */
-export async function relayout(nodes: LNode[], edges: LEdge[]): Promise<Record<string, { x: number; y: number }>> {
-  const start = nodes;
-  let pos: Record<string, { x: number; y: number }> = {};
-  try {
-    // a full re-arrange: fCoSE's spectral start finds the network's shape; the player can undo
-    const cy = headless(start, edges);
-    await run(cy, { randomize: true });
-    cy.nodes().forEach((n) => { const q = n.position(); pos[n.id()] = { x: q.x, y: q.y }; });
-    cy.destroy();
-  } catch { pos = Object.fromEntries(start.map((n) => [n.id, { x: n.x, y: n.y }])); }
-  const boxes = nodes.map((n) => ({ ...boxOf(n, false), x: pos[n.id]?.x ?? n.x, y: pos[n.id]?.y ?? n.y }));
-  separate(boxes);
-  const out: Record<string, { x: number; y: number }> = {};
-  boxes.forEach((b) => { out[b.id] = { x: Math.round(b.x), y: Math.round(b.y) }; });
+/**
+ * "סידור המפה": a full re-arrange (one undo). fCoSE runs a few times from different
+ * starts; the cleanest result wins (fewest crossings and lines through POIs).
+ */
+export async function relayout(nodes: LNode[], edges: LEdge[]): Promise<Record<string, Pt>> {
+  const tries: Map<string, Box>[] = [];
+  for (let t = 0; t < 8; t++) {
+    try {
+      const cy = headless(nodes, edges);
+      await run(cy, { randomize: true });
+      const boxes = nodes.map((n) => { const q = cy.getElementById(n.id).position(); return { ...boxOf(n), x: q.x, y: q.y }; });
+      cy.destroy();
+      separate(boxes);
+      tries.push(new Map(boxes.map((b) => [b.id, b])));
+    } catch { /* try again */ }
+  }
+  if (!tries.length) {
+    const boxes = nodes.map((n) => boxOf(n)); separate(boxes); tries.push(new Map(boxes.map((b) => [b.id, b])));
+  }
+  const best = tries.reduce((a, b) => (score(b, edges) < score(a, edges) ? b : a));
+  const out: Record<string, Pt> = {};
+  best.forEach((b) => { out[b.id] = { x: Math.round(b.x), y: Math.round(b.y) }; });
   return out;
+}
+
+/** For tests and checks: how clean a layout is (0 = no crossings, no lines through POIs, no overlaps). */
+export function layoutScore(nodes: LNode[], edges: LEdge[]) {
+  return score(new Map(nodes.map((n) => [n.id, boxOf(n)])), edges);
 }

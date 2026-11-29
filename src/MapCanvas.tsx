@@ -39,8 +39,8 @@ const style: any[] = [
   { selector: 'node[dir = "up"]', style: { 'background-color': T.plusTint, 'border-color': T.plus, 'border-width': 1.5 } },
   { selector: 'node[dir = "down"]', style: { 'background-color': T.minusTint, 'border-color': T.minus, 'border-width': 1.5 } },
   { selector: 'node.star', style: {
-    'background-image': STAR, 'background-width': 16, 'background-height': 16, 'background-position-x': '-6px', 'background-position-y': '-8px',
-    'background-clip': 'none', 'bounds-expansion': 10, 'background-image-containment': 'over',
+    'background-image': STAR, 'background-width': 24, 'background-height': 24, 'background-position-x': '-12px', 'background-position-y': '-14px',
+    'background-clip': 'none', 'bounds-expansion': 16, 'background-image-containment': 'over',
   } },
   { selector: 'node.selected', style: { 'background-color': T.ink, color: '#FFFFFF', 'border-color': T.ink } },
   { selector: 'edge', style: {

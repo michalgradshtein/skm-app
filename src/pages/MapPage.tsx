@@ -48,6 +48,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   const [help, setHelp] = useState<keyof typeof HELP | null>(null);
   const [selectedPoi, setSelectedPoi] = useState<string | null>(null);
   const [loopShown, setLoopShown] = useState<number | null>(null);
+  const [mapLoop, setMapLoop] = useState<number | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -318,7 +319,9 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   // ---------- pieces ----------
   const selected = selectedPoi ? d.pois.find((p) => p.id === selectedPoi) : null;
   const loopsOf = (pid: string) => loops.filter((l) => l.ids.includes(pid));
-  const shownLoop = loopShown !== null && selected ? loopsOf(selected.id)[loopShown] : null;
+  const poiLoop = loopShown !== null && selected ? loopsOf(selected.id)[loopShown] : null;
+  const shownLoop = poiLoop || (mapLoop !== null ? loops[mapLoop] || null : null);
+  const shownLoopNo = poiLoop ? (loopShown ?? 0) + 1 : (mapLoop ?? 0) + 1;
 
   const turnTitle = !sessionOk ? 'אין תור כרגע' : isMyTurn ? 'התור שלך' : `התור של ${nameOf(st!.currentUid)}`;
   const nextNames = (() => {
@@ -515,7 +518,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
             .map((c) => ({ id: c.id, from: c.from, to: c.to, sign: c.sign, status: c.status, thick: c.hasExternal }))}
           starred={stars} selectedPoi={selectedPoi} loop={shownLoop ? { nodes: shownLoop.ids, edges: shownLoop.edgeIds } : null}
           proposedEdge={inFocus && proposal ? proposal.id : null} canDrag={canArrange && !busy} faded={!connected}
-          onSelectPoi={(id) => { setSelectedPoi(id); setLoopShown(null); setPanel(id ? { kind: 'poi', id } : { kind: 'turn' }); setPanelOpen(true); }}
+          onSelectPoi={(id) => { setSelectedPoi(id); setLoopShown(null); setMapLoop(null); setPanel(id ? { kind: 'poi', id } : { kind: 'turn' }); setPanelOpen(true); }}
           onSelectEdge={(id) => { setSelectedPoi(null); setPanel({ kind: 'edge', id }); setPanelOpen(true); }}
           onDragEnd={onDragEnd} />
         {/* keyboard and screen-reader mirror of the map (spec 9) */}
@@ -528,9 +531,9 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
             <div><h2>המפה עוד ריקה</h2><p className="muted">כאן תיבנה המפה של הקבוצה. כל נקודת עניין שתתווסף תופיע כאן, אצל כל הקבוצה.</p></div>
           </div>
         )}
-        {shownLoop && selected && (
+        {shownLoop && (selected || mapLoop !== null) && (
           <div role="status" style={{ position: 'absolute', right: 10, top: 10, background: '#fff', border: '1.5px solid var(--loop)', borderRadius: 8, padding: '6px 10px', fontSize: 13, fontWeight: 600, color: 'var(--ink)', maxWidth: '70%' }}>
-            לולאה {(loopShown ?? 0) + 1} · {loopTypeHe(shownLoop.type)}: {shownLoop.ids.map(poiName).map((n, i) => <span key={i}><bdi>{n}</bdi>{i < shownLoop.ids.length - 1 ? ', ' : ''}</span>)} וחוזר ל<bdi>{poiName(shownLoop.ids[0])}</bdi>
+            לולאה {shownLoopNo} · {loopTypeHe(shownLoop.type)}: {shownLoop.ids.map(poiName).map((n, i) => <span key={i}><bdi>{n}</bdi>{i < shownLoop.ids.length - 1 ? ', ' : ''}</span>)} וחוזר ל<bdi>{poiName(shownLoop.ids[0])}</bdi>
           </div>
         )}
         {inFocus && proposal && st!.phase === 'listening' && !isProposer && (
@@ -589,6 +592,17 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
             {playOpen && turnCard}
             {resultCard}
             {panelBody()}
+            {!inFocus && panel.kind === 'turn' && loops.length > 0 && (
+              <section className="card" style={{ gap: 6, fontSize: 13 }} aria-label="לולאות במפה">
+                <strong>לולאות במפה ({loops.length}) <button className="link-btn" onClick={() => setHelp('loop')} aria-label="מה זו לולאה?">?</button></strong>
+                {loops.map((l, i) => (
+                  <button key={i} className="btn quiet" style={{ justifyContent: 'flex-start', minHeight: 36, ...(mapLoop === i ? { borderColor: 'var(--loop)', borderWidth: 2 } : {}) }}
+                    aria-pressed={mapLoop === i} onClick={() => { setSelectedPoi(null); setLoopShown(null); setMapLoop(mapLoop === i ? null : i); }}>
+                    לולאה {i + 1} · {loopTypeHe(l.type)} · {l.ids.length} נקודות
+                  </button>
+                ))}
+              </section>
+            )}
             {!inFocus && panel.kind === 'turn' && revotable.length > 0 && (
               <section className="card" style={{ gap: 4, fontSize: 13 }}><strong>להצבעה חוזרת ({revotable.length})</strong>
                 <span>בהמתנה: {revotable.filter((c) => c.status === 'parked').length} · בערפל: {revotable.filter((c) => c.status === 'fog').length}</span></section>
