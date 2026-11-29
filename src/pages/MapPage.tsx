@@ -13,7 +13,7 @@ import { decide, OUTCOME_HE, Q, questionAfterResult } from '../discussion';
 import { needsTidy, placeNewPoi, relayout, tidy } from '../layout';
 import { Dialog, Mark, Sentence, sentenceText, SignBadge } from '../ui';
 import { HelpCard, HelpLink, type HELP } from '../helpCards';
-import type { Group, Sign } from '../types';
+import { GROUP_SIZE, type Group, type Sign } from '../types';
 import { groupTitle } from './Groups';
 
 type Panel =
@@ -60,7 +60,9 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 
   const gPath = groupId ? `${coursePath}/groups/${groupId}` : '';
   const stateRef = groupId ? doc(db, gPath, 'play', 'state') : null;
-  const playOpen = demo || course?.groupPlay === 'open';
+  // a group under the minimum size plays only after the instructor approves it
+  const tooSmall = !demo && !!group && (group.memberCount || 0) < GROUP_SIZE.min && !group.smallApproved;
+  const playOpen = demo || (course?.groupPlay === 'open' && !tooSmall);
   const st = d.state;
   const sessionOk = !!st && !!course && (demo || st.sessionId === course.playSessionId);
 
@@ -359,7 +361,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   const resultProposal = st?.resultFor ? d.causeways.find((c) => c.id === st.resultFor) : null;
 
   const panelBody = () => {
-    if (!playOpen) return <PausedPanel paused={course?.groupPlay === 'paused'} />;
+    if (!playOpen) return tooSmall && course?.groupPlay === 'open' ? <SmallPanel /> : <PausedPanel paused={course?.groupPlay === 'paused'} />;
     if (!connected) return <div className="card" style={{ gap: 6 }}><strong className="error">אין חיבור</strong><span className="small">הצבעה · לא בלי חיבור</span></div>;
     if (inFocus && proposal) {
       if (st!.phase === 'listening') return <ListenPanel c={proposal} isProposer={isProposer} poiName={poiName} proposerName={proposal.proposerName} onOpen={openVote} onCancel={cancelProposal} busy={busy} />;
@@ -689,6 +691,16 @@ function ToolBtn({ children, onClick, disabled, label, title }: { children: Reac
 function DirSwatch({ dir }: { dir: 'up' | 'down' | 'depends' }) {
   if (dir === 'depends') return null;
   return <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 4, background: dir === 'up' ? 'var(--plus-tint)' : 'var(--minus-tint)', boxShadow: `inset 0 0 0 1.5px ${dir === 'up' ? 'var(--plus)' : 'var(--minus)'}` }} />;
+}
+
+function SmallPanel() {
+  return (
+    <section className="card" style={{ gap: 6 }}>
+      <strong style={{ color: 'var(--ink)' }}>המפה נפתחת כשיש בקבוצה לפחות {GROUP_SIZE.min}</strong>
+      <span className="small">קבוצה קטנה יותר? בדף הקבוצה אפשר לבקש מהמרצה לאשר אותה.</span>
+      <Link className="btn secondary" to="/group">לדף הקבוצה</Link>
+    </section>
+  );
 }
 
 function PausedPanel({ paused }: { paused: boolean }) {

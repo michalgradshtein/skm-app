@@ -98,6 +98,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!user) return;
     await setDoc(doc(db, coursePath, 'private', user.uid), { idNumber: id, updatedAt: serverTimestamp() });
     await updateDoc(doc(db, coursePath, 'members', user.uid), { name });
+    if (member?.groupId) await updateDoc(doc(db, coursePath, 'groups', member.groupId), { [`roster.${user.uid}`]: name }).catch(() => {});
   };
 
   // my group

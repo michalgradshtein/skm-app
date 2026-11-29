@@ -6,7 +6,7 @@ import { coursePath, useSession } from '../session';
 import { Dialog, initials, TopBar } from '../ui';
 import { groupTitle } from './Groups';
 import { useMyPresence, usePresence } from '../presence';
-import type { Member, ZonePoi } from '../types';
+import { GROUP_SIZE, type Member, type ZonePoi } from '../types';
 
 /** S3 · דף הקבוצה */
 export function GroupHome() {
@@ -38,6 +38,9 @@ export function GroupHome() {
   const newNote = pois.some((p) => p.instructorNote && (!p.noteSeenAt || (p.noteAt && p.noteAt.toMillis() > p.noteSeenAt.toMillis())));
   const ready = pois.length;
   const open = course?.groupPlay === 'open';
+  const size = members.length || group.memberCount;
+  const tooSmall = size < GROUP_SIZE.min && !group.smallApproved;
+  const askSmall = async () => { await updateDoc(gRef, { smallRequest: { byUid: user.uid, byName: members.find((m) => m.id === user.uid)?.name || '', size, at: Date.now() } }); };
 
   const saveName = async () => { await updateDoc(gRef, { name: draft.trim().slice(0, 40) }); setEditName(false); };
   const saveQuestion = async () => {
@@ -98,6 +101,12 @@ export function GroupHome() {
             <article className={open ? 'card primary' : 'card'}>
               <h3>בניית המפה הקבוצתית</h3>
               <p>{open ? 'בניית המפה פתוחה.' : 'בניית המפה סגורה כרגע. היא נפתחת במפגש.'}</p>
+              {tooSmall && <>
+                <p className="voice small" role="status">המפה נפתחת כשיש בקבוצה לפחות {GROUP_SIZE.min}. עכשיו יש {size}.</p>
+                {group.smallRequest
+                  ? <p className="muted small">ביקשתם מהמרצה לאשר קבוצה של {group.smallRequest.size}. הבקשה ממתינה.</p>
+                  : <button className="btn quiet" onClick={askSmall}>בקשה מהמרצה לאשר קבוצה של {size}</button>}
+              </>}
               {workOpen && ready < 2 && <p className="muted">צריך לפחות 2 נקודות עניין לפני בניית המפה. יש לך {ready}.</p>}
               <Link to="/map" className={open ? 'btn' : 'btn secondary'} style={{ marginTop: 'auto' }}>כניסה למפה</Link>
             </article>

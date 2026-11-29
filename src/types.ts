@@ -32,6 +32,12 @@ export interface Group {
   isDemo?: boolean;
   /** hidden from the students' groups board (e.g. a test group); its members still use it */
   hidden?: boolean;
+  /** members' names, so the groups board can show who is in each group before joining: uid -> name */
+  roster?: Record<string, string>;
+  /** a group under the minimum size asked the instructor to approve it */
+  smallRequest?: { byUid: string; byName: string; size: number; at: number } | null;
+  /** the instructor approved this group although it is under the minimum size */
+  smallApproved?: boolean;
   question: string;
   questionHistory: { text: string; at: Timestamp; byUid: string }[];
   firstRoundDone?: boolean;
@@ -65,3 +71,5 @@ export interface ZoneCauseway {
 
 export const SUGGESTED_TAGS = ['שימושים בבינה', 'רגשות', 'תפקוד', 'תקשורת וקשרים'];
 export const LIMITS = { name: 40, sentence: 140 };
+/** group size: the map opens from MIN (or with the instructor's approval); no one joins past MAX */
+export const GROUP_SIZE = { min: 4, max: 5 };

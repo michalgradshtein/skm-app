@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { collection, doc, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from './firebase';
 import { coursePath, useSession } from './session';
 
@@ -10,7 +10,13 @@ import { coursePath, useSession } from './session';
  * Reads from the server only, so a slow cache can never clear a real link.
  */
 export function useHealZone() {
-  const { user, group, isInstructor } = useSession();
+  const { user, group, member, isInstructor } = useSession();
+  // keep my name on the groups board in step with my profile (covers members who joined before the board showed names)
+  useEffect(() => {
+    if (!user || !group || !member || isInstructor || !member.name) return;
+    if (group.roster?.[user.uid] === member.name) return;
+    updateDoc(doc(db, coursePath, 'groups', group.id), { [`roster.${user.uid}`]: member.name }).catch(() => {});
+  }, [user?.uid, group?.id, group?.roster?.[user?.uid || ''], member?.name, isInstructor]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!user || !group || isInstructor) return;
     let cancelled = false;

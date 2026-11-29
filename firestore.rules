@@ -17,8 +17,13 @@ service cloud.firestore {
       function inGroup(g) { return signedIn() && active() && myGroup() == g; }
       function isDemo(g) { return get(/databases/$(database)/documents/courses/$(c)/groups/$(g)).data.isDemo == true; }
       // play: my own group while group play is open, or the demo map for any active member
+      // a group plays from 4 members, or smaller once the instructor approved it
+      function bigEnough(g) {
+        let gd = get(/databases/$(database)/documents/courses/$(c)/groups/$(g)).data;
+        return gd.memberCount >= 4 || gd.get('smallApproved', false) == true;
+      }
       function canPlay(g) {
-        return (inGroup(g) && course().groupPlay == 'open') || (signedIn() && active() && isDemo(g));
+        return (inGroup(g) && course().groupPlay == 'open' && bigEnough(g)) || (signedIn() && active() && isDemo(g));
       }
       function canSee(g) { return isInstructor() || inGroup(g) || (signedIn() && isDemo(g)); }
 
@@ -51,10 +56,12 @@ service cloud.firestore {
         allow create, delete: if isInstructor();
         allow update: if isInstructor()
           || (inGroup(g) && request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['name', 'question', 'questionHistory', 'questionUpdatedAt', 'firstRoundDone']))
+                .hasOnly(['name', 'question', 'questionHistory', 'questionUpdatedAt', 'firstRoundDone', 'roster', 'smallRequest']))
           // the joining student adds exactly one to the count, in the same transaction as their member update
-          || (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount'])
+          || (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount', 'roster'])
               && request.resource.data.memberCount == resource.data.memberCount + 1
+              && request.resource.data.memberCount <= 5
+              && request.resource.data.get('roster', {}).diff(resource.data.get('roster', {})).affectedKeys().hasOnly([request.auth.uid])
               && getAfter(/databases/$(database)/documents/courses/$(c)/members/$(request.auth.uid)).data.groupId == g
               && get(/databases/$(database)/documents/courses/$(c)/members/$(request.auth.uid)).data.groupId == null);
 

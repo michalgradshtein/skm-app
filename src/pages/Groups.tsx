@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
 import { Dialog, TopBar } from '../ui';
-import type { Group } from '../types';
+import { GROUP_SIZE, type Group } from '../types';
 
 export function groupTitle(g: Pick<Group, 'number' | 'name'>) {
   // once a group has a name, the name replaces the number (Michal, Nov 29)
@@ -33,12 +33,16 @@ export function Groups() {
         const mRef = doc(db, coursePath, 'members', user.uid);
         const m = await tx.get(mRef);
         if (m.data()?.groupId) throw new Error('already');
+        const gRef = doc(db, coursePath, 'groups', g.id);
+        const gs = await tx.get(gRef);
+        if ((gs.data()?.memberCount || 0) >= GROUP_SIZE.max) throw new Error('full');
         tx.update(mRef, { groupId: g.id });
-        tx.update(doc(db, coursePath, 'groups', g.id), { memberCount: increment(1) });
+        tx.update(gRef, { memberCount: increment(1), [`roster.${user.uid}`]: member?.name || '' });
       });
       setConfirm(null);
-    } catch {
-      setError('ההצטרפות לא הצליחה. אפשר לנסות שוב.');
+    } catch (e) {
+      setConfirm(null);
+      setError((e as Error).message === 'full' ? 'הקבוצה התמלאה רגע לפני. אפשר לבחור קבוצה אחרת.' : 'ההצטרפות לא הצליחה. אפשר לנסות שוב.');
     }
   };
 
@@ -53,16 +57,23 @@ export function Groups() {
           {groups?.map((g) => (
             <article className="card" key={g.id}>
               <h2 style={{ fontSize: 18 }}>{groupTitle(g)}</h2>
-              <p className="muted">{g.memberCount ? `${g.memberCount} בקבוצה` : 'הקבוצה עוד ריקה'}</p>
-              <button className="btn secondary" style={{ marginTop: 'auto' }} onClick={() => setConfirm(g)}>הצטרפות</button>
+              <p className="muted">{g.memberCount ? `${g.memberCount} מתוך ${GROUP_SIZE.max}` : 'הקבוצה עוד ריקה'}</p>
+              {g.roster && Object.keys(g.roster).length > 0 && (
+                <ul style={{ margin: 0, paddingInlineStart: 18 }} aria-label={`בקבוצה ${groupTitle(g)}`}>
+                  {Object.values(g.roster).sort((a, b) => a.localeCompare(b, 'he')).map((n, i) => <li key={i} dir="auto">{n}</li>)}
+                </ul>
+              )}
+              {g.memberCount >= GROUP_SIZE.max
+                ? <span className="btn secondary" aria-disabled="true" style={{ marginTop: 'auto' }}>הקבוצה מלאה</span>
+                : <button className="btn secondary" style={{ marginTop: 'auto' }} onClick={() => setConfirm(g)}>הצטרפות</button>}
             </article>
           ))}
         </div>
-        <p className="muted">השמות בקבוצה מופיעים אחרי ההצטרפות.</p>
+        <p className="muted">בכל קבוצה {GROUP_SIZE.min} עד {GROUP_SIZE.max}. מצטרפים לקבוצה שבה החברים שלכם כבר נמצאים.</p>
         {error && <p className="error" role="alert">{error}</p>}
       </main>
       {confirm && (
-        <Dialog title={`להצטרף לקבוצה ${confirm.number}?`} onClose={() => setConfirm(null)}>
+        <Dialog title={`להצטרף ל${confirm.name?.trim() ? `קבוצה ״${confirm.name.trim()}״` : `קבוצה ${confirm.number}`}?`} onClose={() => setConfirm(null)}>
           <p>אחר כך רק המרצה יכולה להעביר.</p>
           <div className="row">
             <button className="btn" onClick={() => join(confirm)}>הצטרפות</button>

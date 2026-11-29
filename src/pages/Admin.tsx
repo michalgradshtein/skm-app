@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { collection, deleteDoc, doc, getDocs, onSnapshot, runTransaction, setDoc, Timestamp, updateDoc, increment, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDocs, onSnapshot, runTransaction, setDoc, Timestamp, updateDoc, increment, writeBatch } from 'firebase/firestore';
 import { db, INSTRUCTOR_EMAIL } from '../firebase';
 import { coursePath, useSession } from '../session';
 import { Dialog, TopBar } from '../ui';
 import { groupTitle } from './Groups';
-import type { Group, GroupPlay, Member } from '../types';
+import { GROUP_SIZE, type Group, type GroupPlay, type Member } from '../types';
 
 const DEFAULT_TOPIC = 'השלכות הבינה המלאכותית על תקשורת בארגונים';
 const PLAY_LABEL: Record<GroupPlay, string> = { open: 'פתוחה', paused: 'מושהית', closed: 'סגורה' };
@@ -53,8 +53,8 @@ export function Admin() {
 
   const moveTo = async (m: Member, gid: string | null) => {
     await runTransaction(db, async (tx) => {
-      if (m.groupId) tx.update(doc(db, coursePath, 'groups', m.groupId), { memberCount: increment(-1) });
-      if (gid) tx.update(doc(db, coursePath, 'groups', gid), { memberCount: increment(1) });
+      if (m.groupId) tx.update(doc(db, coursePath, 'groups', m.groupId), { memberCount: increment(-1), [`roster.${m.id}`]: deleteField() });
+      if (gid) tx.update(doc(db, coursePath, 'groups', gid), { memberCount: increment(1), [`roster.${m.id}`]: m.name });
       tx.update(doc(db, coursePath, 'members', m.id), { groupId: gid });
     });
     setMoving(null);
@@ -62,7 +62,7 @@ export function Admin() {
 
   const removeMember = async (m: Member) => {
     const b = writeBatch(db);
-    if (m.groupId) b.update(doc(db, coursePath, 'groups', m.groupId), { memberCount: increment(-1) });
+    if (m.groupId) b.update(doc(db, coursePath, 'groups', m.groupId), { memberCount: increment(-1), [`roster.${m.id}`]: deleteField() });
     b.update(doc(db, coursePath, 'members', m.id), { removed: true, groupId: null });
     await b.commit();
   };
@@ -134,7 +134,7 @@ export function Admin() {
         </section>
 
         <section className="card">
-          <div className="row between"><h2>קבוצות ({real.length})</h2><button className="btn secondary" onClick={addGroup}>+ קבוצה חדשה</button></div>
+          <div className="row between"><h2>קבוצות ({real.length}){real.some((g) => g.smallRequest && !g.smallApproved) && <span className="chip" style={{ marginInlineStart: 10, background: 'var(--lilac)', borderColor: 'var(--purple-border)', color: 'var(--purple)', fontSize: 13 }}>{real.filter((g) => g.smallRequest && !g.smallApproved).length} בקשות לאישור</span>}</h2><button className="btn secondary" onClick={addGroup}>+ קבוצה חדשה</button></div>
           <div className="grid3">
             {real.map((g) => (
               <div key={g.id} className="card" style={{ boxShadow: '0 0 0 1px var(--divider)' }}>
@@ -144,6 +144,26 @@ export function Admin() {
                   {members.filter((m) => m.groupId === g.id && !m.removed).map((m) => <li key={m.id}>{m.name}</li>)}
                 </ul>
                 {g.question && <p className="small muted" dir="auto">שאלת החקר: {g.question}</p>}
+                {g.memberCount < GROUP_SIZE.min && !g.smallApproved && (
+                  g.smallRequest
+                    ? <div className="voice small" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <span>מבקשים לאשר קבוצה של {g.smallRequest.size}{g.smallRequest.byName ? ` (${g.smallRequest.byName})` : ''}.</span>
+                        <span className="row" style={{ gap: 10 }}>
+                          <button className="btn" style={{ minHeight: 34 }} onClick={() => updateDoc(doc(db, coursePath, 'groups', g.id), { smallApproved: true, smallRequest: null })}>אישור</button>
+                          <button className="link-btn" onClick={() => updateDoc(doc(db, coursePath, 'groups', g.id), { smallRequest: null })}>דחייה</button>
+                        </span>
+                      </div>
+                    : <span className="row" style={{ gap: 10 }}>
+                        <span className="chip" style={{ background: 'var(--minus-tint)', borderColor: 'var(--minus)', color: 'var(--ink)', fontSize: 12 }}>פחות מ־{GROUP_SIZE.min}: המפה סגורה</span>
+                        <button className="link-btn small" onClick={() => updateDoc(doc(db, coursePath, 'groups', g.id), { smallApproved: true, smallRequest: null })}>אישור בכל זאת</button>
+                      </span>
+                )}
+                {g.memberCount < GROUP_SIZE.min && g.smallApproved && (
+                  <span className="row" style={{ gap: 10 }}>
+                    <span className="chip" style={{ background: 'var(--mint)', borderColor: 'var(--action)', color: 'var(--ink)', fontSize: 12 }}>קבוצה קטנה מאושרת</span>
+                    <button className="link-btn small" onClick={() => updateDoc(doc(db, coursePath, 'groups', g.id), { smallApproved: false })}>ביטול האישור</button>
+                  </span>
+                )}
                 <div className="row" style={{ marginTop: 'auto', gap: 14 }}>
                   <button className="link-btn" style={{ color: 'var(--text-2)' }} onClick={() => updateDoc(doc(db, coursePath, 'groups', g.id), { hidden: !g.hidden })}>{g.hidden ? 'הצגה לסטודנטים' : 'הסתרה מהסטודנטים'}</button>
                   <button className="link-btn" style={{ color: 'var(--text-2)' }} onClick={() => setDeleting(g)}>מחיקת הקבוצה</button>
