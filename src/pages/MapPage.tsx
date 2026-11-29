@@ -344,7 +344,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
       return (
         <section className="card" style={{ gap: 6, fontSize: 13, boxShadow: '0 0 0 2px var(--ink)' }} aria-label="פרטי נקודת עניין">
           <strong style={{ fontSize: 16, color: 'var(--ink)' }}>{selected.name}</strong>
-          {selected.explanation && <span>{selected.explanation}</span>}
+          {selected.explanation && <span dir="auto">{selected.explanation}</span>}
           {selected.desiredDirection && <span className="row" style={{ gap: 6 }}><DirSwatch dir={selected.desiredDirection} />כיוון רצוי: {DIR_HE[selected.desiredDirection]}</span>}
           <span>{selected.tags?.length ? `תגית: ${selected.tags.join(', ')} · ` : ''}של: {selected.ownerName}</span>
           <span>{outs} קשרים יוצאים · {ins} נכנסים</span>
@@ -440,7 +440,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
       {isMyTurn && playOpen && st!.phase === 'turn' && !st!.actionDone && <>
         {!firstRoundDone && <span className="small">סבב ראשון: נקודת עניין אחת לכל מי שכאן.</span>}
         <TurnBtn onClick={() => setPanel({ kind: 'addPoi' })} disabled={!connected}>+ נקודת עניין · {myReadyPois.length} מוכנות</TurnBtn>
-        <TurnBtn onClick={() => setPanel({ kind: 'addCause' })} disabled={!firstRoundDone || !connected}>{firstRoundDone ? `+ קשר סיבתי · ${readyDrafts.length} מוכן` : '+ קשר סיבתי · אחרי הסבב הראשון'}</TurnBtn>
+        <TurnBtn onClick={() => setPanel({ kind: 'addCause' })} disabled={!firstRoundDone || !connected || d.pois.length < 2}>{firstRoundDone ? `+ קשר סיבתי · ${readyDrafts.length} מוכן` : '+ קשר סיבתי · אחרי הסבב הראשון'}</TurnBtn>
         <TurnBtn onClick={() => setPanel({ kind: 'revote' })} disabled={!firstRoundDone || revotable.length === 0 || !connected}>הצבעה חוזרת · {revotable.length} קשרים</TurnBtn>
         <TurnBtn onClick={() => setConfirmEndEmpty(true)} quiet>סיימתי</TurnBtn>
       </>}
@@ -661,7 +661,7 @@ function ProposalBlock({ c, poiName, title }: { c: MapCauseway; poiName: (id: st
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span className="small" style={{ fontWeight: 700, color: 'var(--text-2)' }}>{title}</span>
       <span className="row" style={{ gap: 6, fontWeight: 700, color: 'var(--ink)' }}><SignBadge sign={c.sign} /><span><Sentence from={poiName(c.from)} to={poiName(c.to)} sign={c.sign} /></span></span>
-      {c.why && <span className="small">למה: {c.why}</span>}
+      {c.why && <span className="small">למה: <bdi>{c.why}</bdi></span>}
       <span className="small">על מה זה מבוסס: {evidenceHe(c.proposerEvidence)}{c.proposerEvidence?.link ? <> · <a href={c.proposerEvidence.link} target="_blank" rel="noreferrer">קישור</a></> : ''}{c.proposerEvidence?.note ? ` · ${c.proposerEvidence.note}` : ''}</span>
     </div>
   );
@@ -794,7 +794,7 @@ function NewCausePanel({ pois, preset, onCancel, onSubmit, onHelp, busy, existin
       {from && to && <span aria-live="polite" className="row" style={{ gap: 6, fontWeight: 700, color: 'var(--ink)' }}><SignBadge sign={sign} /><span><Sentence from={name(from)} to={name(to)} sign={sign} /></span></span>}
       {dup && <span className="error">הקשר הזה כבר במפה.</span>}
       {loop && <span style={{ color: 'var(--loop)', fontWeight: 700 }}>הקשר הזה סוגר לולאה {loopTypeHe(loop.type)} של {loop.ids.length} נקודות עניין. אחרי ההוספה אפשר לראות אותה במפה.</span>}
-      <label className="field" style={{ fontSize: 13 }}>למה? (משפט אחד)<textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
+      <label className="field" style={{ fontSize: 13 }}>למה? (משפט אחד)<textarea dir="auto" rows={2} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
       <span style={{ fontWeight: 600 }}>על מה זה מבוסס? <button className="link-btn" onClick={() => onHelp('evidence')} aria-label="על מה זה מבוסס?">?</button></span>
       <EvidencePicker value={ev} onChange={setEv} idp="new" />
       {err && <span className="error" role="alert">{err}</span>}

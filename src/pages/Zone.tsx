@@ -39,7 +39,8 @@ const hasNewNote = (p: ZonePoi) => !!p.instructorNote && (!p.noteSeenAt || (!!p.
 
 /** S4 · האזור האישי · הרשימה */
 export function MyZone() {
-  const { pois, causeways, nameOf } = useZone();
+  const { pois, causeways, nameOf, mapPois } = useZone();
+  const choosable = pois.filter((p) => !p.mapPoiId).length + mapPois.length;
   return (
     <>
       <TopBar />
@@ -54,28 +55,31 @@ export function MyZone() {
           <Link key={p.id} className="item" to={`/me/poi/${p.id}`}
             style={p.desiredDirection === 'up' ? { background: 'var(--plus-tint)' } : p.desiredDirection === 'down' ? { background: 'var(--minus-tint)' } : undefined}>
             <span className="row between">
-              <span className="item-title">{p.name}</span>
+              <span className="item-title" dir="auto">{p.name}</span>
               <span className="row">
                 {p.mapPoiId && <span className="muted small">במפה</span>}
                 {hasNewNote(p) && <span className="badge-note">הערה חדשה מהמרצה</span>}
               </span>
             </span>
-            {p.explanation && <span className="muted" style={{ fontSize: 15 }}>{p.explanation}</span>}
+            {p.explanation && <span className="muted" dir="auto" style={{ fontSize: 15 }}>{p.explanation}</span>}
           </Link>
         ))}
         <HelpLink id="poi">מה זו נקודת עניין טובה?</HelpLink>
 
         <div className="row between" style={{ marginTop: 18 }}>
           <h1>הקשרים הסיבתיים שלי</h1>
-          <Link className="btn secondary" to="/me/causeway/new">+ קשר סיבתי חדש</Link>
+          {choosable >= 2
+            ? <Link className="btn secondary" to="/me/causeway/new">+ קשר סיבתי חדש</Link>
+            : <span className="btn secondary" aria-disabled="true">+ קשר סיבתי חדש</span>}
         </div>
-        {causeways.length === 0 && <p className="muted">קשר סיבתי מחבר שתי נקודות עניין: כשאחת עולה, מה קורה לשנייה? אפשר להכין אותו כאן, ולהוסיף למפה בתור שלך.</p>}
+        {choosable < 2 && <p className="muted">קשר סיבתי מחבר שתי נקודות עניין. אפשר להוסיף אותו כשיש לפחות שתיים לבחור מהן.</p>}
+        {causeways.length === 0 && choosable >= 2 && <p className="muted">קשר סיבתי מחבר שתי נקודות עניין: כשאחת עולה, מה קורה לשנייה? אפשר להכין אותו כאן, ולהוסיף למפה בתור שלך.</p>}
         {causeways.map((c) => (
           <Link key={c.id} className="item" to={`/me/causeway/${c.id}`}>
             <span className="item-title row" style={{ gap: 8 }}>
               <SignBadge sign={c.sign} /><span><Sentence from={nameOf(c.from)} to={nameOf(c.to)} sign={c.sign} /></span>
             </span>
-            {c.why && <span className="muted" style={{ fontSize: 15 }}>{c.why}</span>}
+            {c.why && <span className="muted" dir="auto" style={{ fontSize: 15 }}>{c.why}</span>}
             {c.mapCausewayId && <span className="muted small">במפה</span>}
           </Link>
         ))}
@@ -99,6 +103,7 @@ export function PoiEdit() {
   const [confirmDel, setConfirmDel] = useState(false);
   const [onMapMsg, setOnMapMsg] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(true);
 
   const ref = user && !isNew ? doc(db, coursePath, 'zones', user.uid, 'pois', id!) : null;
   useEffect(() => {
@@ -154,18 +159,24 @@ export function PoiEdit() {
       <main className="page" style={{ maxWidth: 560, gap: 18 }}>
         <Link to="/me" style={{ textDecoration: 'none' }}>→ חזרה לרשימה</Link>
         <h1>{isNew ? 'נקודת עניין חדשה' : 'נקודת עניין'}</h1>
-        {p.instructorNote && (
-          <div className="voice"><strong>הערה מהמרצה</strong><span>{p.instructorNote}</span></div>
-        )}
+        {p.instructorNote && (noteOpen ? (
+          <div className="voice" style={{ position: 'relative', paddingInlineEnd: 44 }}>
+            <strong>הערה מהמרצה</strong><span dir="auto">{p.instructorNote}</span>
+            <button type="button" aria-label="סגירת ההערה" onClick={() => setNoteOpen(false)}
+              style={{ position: 'absolute', insetInlineEnd: 6, top: 6, width: 36, height: 36, border: 0, background: 'transparent', color: 'var(--purple)', fontSize: 22, cursor: 'pointer', borderRadius: 4 }}>×</button>
+          </div>
+        ) : (
+          <button type="button" className="link-btn" style={{ alignSelf: 'flex-start', color: 'var(--purple)' }} onClick={() => setNoteOpen(true)}>הצגת ההערה מהמרצה</button>
+        ))}
         <form onSubmit={submit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <label className="field">שם קצר
-            <input id="poi-name" value={p.name || ''} maxLength={60} aria-invalid={!!errors.name} aria-describedby="poi-name-hint poi-name-err" required
+            <input id="poi-name" dir="auto" value={p.name || ''} maxLength={60} aria-invalid={!!errors.name} aria-describedby="poi-name-hint poi-name-err" required
               onChange={(e) => setP({ ...p, name: e.target.value })} />
             <span className="hint" id="poi-name-hint">מושג אחד, שיכול לעלות או לרדת. בלי שיפוט. · עד 40 תווים</span>
             {errors.name && <span className="error" id="poi-name-err">{errors.name}</span>}
           </label>
           <label className="field">הסבר במשפט
-            <textarea id="poi-expl" rows={2} value={p.explanation || ''} aria-invalid={!!errors.explanation} aria-describedby="poi-expl-hint poi-expl-err"
+            <textarea id="poi-expl" dir="auto" rows={2} value={p.explanation || ''} aria-invalid={!!errors.explanation} aria-describedby="poi-expl-hint poi-expl-err"
               onChange={(e) => setP({ ...p, explanation: e.target.value })} />
             <span className="hint" id="poi-expl-hint">מה בדיוק עולה או יורד?</span>
             {errors.explanation && <span className="error" id="poi-expl-err">{errors.explanation}</span>}
@@ -272,6 +283,7 @@ export function CausewayEdit() {
     getDoc(ref).then((s) => { if (s.exists()) setC(s.data() as ZoneCauseway); setLoaded(true); });
   }, [id, user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const choosable = zone.pois.filter((p) => !p.mapPoiId).length + zone.mapPois.length;
   const fromName = zone.nameOf(c.from || null);
   const toName = zone.nameOf(c.to || null);
 
@@ -295,7 +307,7 @@ export function CausewayEdit() {
       <main className="page" style={{ maxWidth: 560, gap: 18 }}>
         <Link to="/me" style={{ textDecoration: 'none' }}>→ חזרה לרשימה</Link>
         <h1>{isNew ? 'קשר סיבתי חדש' : 'קשר סיבתי'}</h1>
-        <form onSubmit={submit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {isNew && choosable < 2 ? <p>קשר סיבתי מחבר שתי נקודות עניין. אפשר להוסיף אותו כשיש לפחות שתיים לבחור מהן. <Link to="/me/poi/new">+ נקודת עניין חדשה</Link></p> : <form onSubmit={submit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <PoiSelect id="cw-from" label="מה משפיע?" value={c.from || null} onChange={(r) => setC({ ...c, from: r })} exclude={c.to || null} zone={zone} />
           <fieldset style={{ border: 0, margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
             <legend style={{ padding: 0, fontWeight: 600 }}>איך?</legend>
@@ -311,7 +323,7 @@ export function CausewayEdit() {
             </p>
           )}
           <label className="field">למה? (משפט אחד)
-            <textarea rows={2} value={c.why || ''} onChange={(e) => setC({ ...c, why: e.target.value })} />
+            <textarea dir="auto" rows={2} value={c.why || ''} onChange={(e) => setC({ ...c, why: e.target.value })} />
           </label>
           {error && <p className="error" role="alert">{error}</p>}
           <div className="row between">
@@ -319,7 +331,7 @@ export function CausewayEdit() {
             {!isNew && !c.mapCausewayId && <button type="button" className="link-btn" style={{ color: 'var(--text-2)' }} onClick={() => setConfirmDel(true)}>מחיקה</button>}
           </div>
           <HelpLink id="causeway">מה זה קשר סיבתי טוב?</HelpLink>
-        </form>
+        </form>}
       </main>
       {confirmDel && (
         <Dialog title="למחוק את הקשר?" onClose={() => setConfirmDel(false)}>

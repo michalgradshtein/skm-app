@@ -58,7 +58,7 @@ export function GroupHome() {
         <section className="card" aria-labelledby="q-label" style={{ padding: '24px 26px', gap: 12 }}>
           <span id="q-label" className="label">שאלת החקר שלנו</span>
           {group.question ? (
-            <p style={{ fontSize: 22, lineHeight: 1.45, fontWeight: 600, color: 'var(--ink)' }}>{group.question}</p>
+            <p dir="auto" style={{ fontSize: 22, lineHeight: 1.45, fontWeight: 600, color: 'var(--ink)' }}>{group.question}</p>
           ) : (
             <p>עוד אין שאלת חקר. כדאי לנסח אותה יחד, בתוך הנושא של הקורס.</p>
           )}
@@ -110,7 +110,7 @@ export function GroupHome() {
       {editQ && (
         <Dialog title="שאלת החקר שלנו" onClose={() => setEditQ(false)}>
           <p className="muted">מה שמשנים כאן, כל הקבוצה רואה. הגרסה הקודמת נשמרת.</p>
-          <label className="field"><span className="sr-only">שאלת החקר</span><textarea rows={3} value={draft} onChange={(e) => setDraft(e.target.value)} /></label>
+          <label className="field"><span className="sr-only">שאלת החקר</span><textarea dir="auto" rows={3} value={draft} onChange={(e) => setDraft(e.target.value)} /></label>
           <div className="row"><button className="btn" onClick={saveQuestion}>שמירה</button><button className="btn quiet" onClick={() => setEditQ(false)}>ביטול</button></div>
         </Dialog>
       )}

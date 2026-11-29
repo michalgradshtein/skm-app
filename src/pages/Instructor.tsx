@@ -145,7 +145,7 @@ export function Zones() {
                   <strong style={{ color: 'var(--ink)' }}>{p.name}</strong>
                   {p.explanation && <span className="muted">{p.explanation}</span>}
                   <span className="small">{p.tags?.join(' · ')}{p.measure ? ` · איך מודדים: ${p.measure}` : ''}</span>
-                  <label className="field" style={{ fontSize: 13 }}>הערה שלך<textarea rows={2} value={notes[p.id] || ''} onChange={(e) => setNotes({ ...notes, [p.id]: e.target.value })} /></label>
+                  <label className="field" style={{ fontSize: 13 }}>הערה שלך<textarea dir="auto" rows={2} value={notes[p.id] || ''} onChange={(e) => setNotes({ ...notes, [p.id]: e.target.value })} /></label>
                 </div>
               ))}
               {pois.length > 0 && <div className="row"><button className="btn" onClick={save}>שמירת ההערות</button>{saved && <span className="status-line" role="status"><span className="dot" />נשמר</span>}</div>}
