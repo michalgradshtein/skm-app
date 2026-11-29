@@ -8,9 +8,11 @@ import { CausewayEdit, MyZone, PoiEdit } from './pages/Zone';
 import { Admin } from './pages/Admin';
 import { MapPage } from './pages/MapPage';
 import { InstructorMap, Live, Zones } from './pages/Instructor';
+import { useHealZone } from './heal';
 
 function Gate() {
   const { ready, user, member, course, isInstructor, expired, workOpen } = useSession();
+  useHealZone();
   if (!ready) return <Loading />;
   if (!user) return <SignIn />;
   if (isInstructor) {
