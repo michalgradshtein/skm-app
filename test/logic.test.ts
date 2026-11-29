@@ -2,6 +2,7 @@
 import { decide } from '../src/discussion.ts';
 import { findLoops, starred, loopClosedBy } from '../src/graph.ts';
 import { groupScore, rankOf } from '../src/score.ts';
+import { analyzeMap, quadrantOf } from '../src/report.ts';
 let fail = 0;
 const ok = (name: string, cond: boolean) => { console.log((cond ? 'PASS ' : 'FAIL ') + name); if (!cond) fail++; };
 const T = (yes: number, no: number, undecided: number, voters: number) => ({ yes, no, undecided, personal: 0, external: 0, voters });
@@ -54,5 +55,27 @@ ok('no star when one is fog', !S.has('e'));
   ok('score: star 2 points, 3-loop is no ribbon', sc2.stars === 1 && sc2.ribbons === 0 && sc2.total === 4 + 1 + 3 + 2);
   ok('score: empty map = 0', groupScore([], []).total === 0);
   ok('rank with ties', rankOf(30, [40, 30, 30, 10]) === 2 && rankOf(10, [40, 30, 30, 10]) === 4);
+}
+// report (Release 2)
+{
+  ok('grid: 8 POIs, 0.50 -> Q2; 22, 0.05 -> Q3; 25, 0.4 -> Q4; 5, 0.1 -> Q1', quadrantOf(8, 0.5) === 2 && quadrantOf(22, 0.05) === 3 && quadrantOf(25, 0.4) === 4 && quadrantOf(5, 0.1) === 1);
+  // the sample map of the app's test data: 5 POIs, two loops, a fog causeway
+  const P = [{ id: 'p1', name: 'עומס', desiredDirection: 'down' as const }, { id: 'p2', name: 'כתיבה' }, { id: 'p3', name: 'אמון', desiredDirection: 'up' as const }, { id: 'p4', name: 'אותנטיות', desiredDirection: 'up' as const }, { id: 'p5', name: 'מהירות', measure: 'דקות' }];
+  const C = [E('c1','p1','p2','+'), E('c2','p2','p4','-'), { ...E('c3','p4','p3','+'), hasExternal: true }, E('c4','p3','p1','-'), E('c5','p5','p3','+','fog'), E('c6','p2','p3','-')];
+  const r = analyzeMap(P, C);
+  ok('report: complexity 5, 1 star (p3), systemicity 0.2', r.complexity === 5 && r.stars === 1 && Math.abs(r.systemicity - 0.2) < 1e-9);
+  ok('report: two loops, both reinforcing', r.loops.length === 2 && r.loops.every((l) => l.type === 'reinforcing'));
+  ok('report: 4-loop spins both ways (all three directed POIs move together)', r.loops.find((l) => l.ids.length === 4)?.reading === 'both-ways');
+  ok('report: almost-star: p1, p2, p4 have one accepted cause', ['p1','p2','p4'].every((id) => r.almostStars.includes(id)) && !r.almostStars.includes('p3'));
+  ok('report: fog listed, evidence 1 of 6', r.fog.length === 1 && r.evidence.onMap === 6 && r.evidence.external === 1);
+  ok('report: leverage reach: p1..p4 all reach 3 others in the loop', r.leverage.length === 3 && r.leverage.every((l) => l.reach === 3));
+  ok('report: measured p5 only; no blind spots (all directed POIs have a cause)', r.measures.measured.join() === 'p5' && r.blindSpots.length === 0);
+  // a trade-off loop: A up -> B up (wanted up) -> C (wanted up) goes down -> A up
+  const T = analyzeMap([{ id: 'a', name: 'a' }, { id: 'b', name: 'b', desiredDirection: 'up' }, { id: 'c', name: 'c', desiredDirection: 'up' }], [E('1','a','b','+'), E('2','b','c','-'), E('3','c','a','-')]);
+  ok('report: reinforcing loop with one POI improving and one suffering = trade-off', T.loops[0]?.reading === 'trade-off');
+  // no loops: a hint to close the longest chain
+  const H = analyzeMap([{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }, { id: 'c', name: 'c' }, { id: 'd', name: 'd' }], [E('1','a','b','+'), E('2','b','c','+'), E('3','d','c','+')]);
+  ok('report: no loops -> hint "does c feed back into a?"', H.loops.length === 0 && H.loopHints[0]?.from === 'c' && H.loopHints[0]?.to === 'a');
+  ok('report: blind spot = wanted direction with no cause', analyzeMap([{ id: 'a', name: 'a', desiredDirection: 'up' }], []).blindSpots[0] === 'a');
 }
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');

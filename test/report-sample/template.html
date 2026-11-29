@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>דוח הניתוח · דוגמה</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, clear, for consultants in training; the app's own voice.
+   IDEA: the group's map turned into a short field report, finding first.
+   PICTURE: the knowledge grid with the group's dot on it.
+   COLOUR and TYPE: Michal's brand (SKM tech spec tokens), Assistant.
+   LAYOUT: one column like the app's pages, tabs for the three sample maps. */
+:root{color-scheme:light dark;
+ --paper:light-dark(#FBF4ED,#14211F);--cream:light-dark(#FFFCF8,#1A2A28);--surface:light-dark(#FFFFFF,#1F302E);
+ --ink:light-dark(#1D3E45,#E6EFEC);--text:light-dark(#2B3D40,#D5DFDC);--text2:light-dark(#4E5A57,#A9B6B2);
+ --action:light-dark(#34646D,#8FC3CB);--purple:light-dark(#57427F,#CDB8F0);--lilac:light-dark(#F5F0FA,#2A2338);--lilac2:light-dark(#DDD0EC,#4A3E63);
+ --mint:light-dark(#D5E6E3,#21403B);--gold:#CAA16C;--plus:light-dark(#2E6A4A,#7FCB9F);--minus:light-dark(#C2614A,#F0A08C);
+ --plus-tint:light-dark(#DCEBE1,#1E3A2A);--minus-tint:light-dark(#F6DDD5,#43261E);--loop:light-dark(#2C5D85,#8DB9E0);--divider:light-dark(#E4D9CC,#33433F)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--text);font:16px/1.6 Assistant,'Segoe UI',Arial,sans-serif;overflow-x:clip}
+.top{display:flex;align-items:center;gap:14px;padding:10px max(4vw,16px);border-bottom:1px solid var(--divider);background:var(--paper);flex-wrap:wrap}
+.brand{font-weight:700;color:var(--ink);font-size:18px}
+.sample{margin-inline-start:auto;font-size:13px;color:var(--purple);background:var(--lilac);border:1px solid var(--lilac2);border-radius:999px;padding:4px 12px}
+main{max-width:860px;margin:0 auto;padding:24px max(4vw,16px) 64px;display:flex;flex-direction:column;gap:18px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--action);background:var(--surface);color:var(--action);cursor:pointer;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--action);color:var(--paper)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--action);outline-offset:3px}
+h1{font-size:clamp(28px,4vw,36px);font-weight:400;color:var(--ink);margin:0;line-height:1.15;text-wrap:balance}
+.q{font-size:19px;font-weight:600;color:var(--ink);margin:0}
+.muted{color:var(--text2);font-size:14px;margin:0}
+.lead{background:var(--surface);border-radius:8px;padding:20px 22px;box-shadow:0 0 0 1px var(--divider);border-top:3px solid var(--gold)}
+.lead p{margin:0;font-size:18px;color:var(--ink)}
+section.card{background:var(--surface);border-radius:8px;padding:20px 22px;box-shadow:0 0 0 1px var(--divider);display:flex;flex-direction:column;gap:12px}
+h2{font-size:20px;margin:0;color:var(--ink);display:flex;gap:10px;align-items:baseline}
+h2 .n{color:var(--text2);font-weight:400;font-size:15px}
+h3{font-size:16px;margin:0;color:var(--ink)}
+p{margin:0}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+.num{background:var(--cream);border-radius:8px;padding:12px 14px}
+.num b{display:block;font-size:clamp(28px,5vw,36px);line-height:1.1;color:var(--ink)}
+.num span{font-size:14px;color:var(--text2)}
+.gridwrap{display:grid;grid-template-columns:28px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 26px;gap:4px;direction:ltr}
+.axis-y{writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;font-size:13px;color:var(--text2);direction:rtl}
+.axis-x{grid-column:2;text-align:center;font-size:13px;color:var(--text2);direction:rtl}
+.quad{position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;border:1px solid var(--divider);border-radius:8px;overflow:hidden;min-height:300px}
+.quad>div{padding:10px 12px;direction:rtl;font-size:13px;color:var(--text2);border:1px solid var(--divider);display:flex;flex-direction:column;gap:2px}
+.quad>div strong{color:var(--ink);font-size:14px}
+.quad>div.on{background:var(--mint)}
+.quad>div.goal{background:light-dark(#FBF6EE,#2A2A20)}
+.dot{position:absolute;width:18px;height:18px;border-radius:50%;background:var(--action);border:3px solid var(--surface);box-shadow:0 0 0 2px var(--action);transform:translate(-50%,50%)}
+.dotlabel{position:absolute;transform:translate(-50%,calc(50% + 22px));font-size:12px;font-weight:700;color:var(--action);white-space:nowrap;background:var(--surface);padding:0 6px;border-radius:4px;direction:rtl}
+ul{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:6px}
+.item{background:var(--cream);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.item.loopi{border-inline-start:4px solid var(--loop)}
+.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:1px 10px;background:var(--mint);color:var(--ink)}
+.tag.fog{background:var(--lilac);color:var(--purple)}
+.ask{background:var(--lilac);border:1px solid var(--lilac2);border-radius:8px;padding:10px 14px;color:var(--purple);font-weight:600}
+.ask::before{content:'לחשוב: ';font-weight:700}
+.bar{height:12px;border-radius:999px;background:var(--cream);box-shadow:inset 0 0 0 1px var(--divider);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--plus);border-radius:999px}
+.up{color:var(--plus);font-weight:700}.down{color:light-dark(#A2412F,#F0A08C);font-weight:700}
+.ai{font-size:14px;color:var(--text2);border-top:1px solid var(--divider);padding-top:14px}
+@media(max-width:600px){.quad{min-height:340px}.quad>div{font-size:12px;padding:8px}h2{font-size:18px}}
+@media(prefers-reduced-motion:no-preference){.dot{transition:left .4s,bottom .4s}}
+</style>
+</head>
+<body>
+<header class="top"><span class="brand">מיפוי ידע אסטרטגי</span><span class="muted">דף הקבוצה · המפה · <strong>הדוח</strong></span><span class="sample">דוגמה מהמפות של הבדיקה</span></header>
+<main>
+  <div class="tabs" role="tablist" aria-label="מפות לדוגמה" id="tabs"></div>
+  <div id="report" role="tabpanel" style="display:flex;flex-direction:column;gap:18px"></div>
+</main>
+<script>/*DATA*/</script>
+<script>
+{
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const GRID = { c: 20, s: 0.3 };
+const QUAD = {
+  1: { t: 'מעט נקודות, מעט קשרים', d: 'מפה בתחילת הדרך. קל להיות מופתעים.', next: 'להוסיף נקודות עניין, ולחפש לכל נקודה עוד סיבה.' },
+  2: { t: 'מעט נקודות, הרבה קשרים', d: 'הבנה עמוקה של תחום צר. נראית מוצקה, אבל עלולה לפספס.', next: 'להרחיב: אילו נקודות חסרות? מי עוד יודע משהו על זה?' },
+  3: { t: 'הרבה נקודות, מעט קשרים', d: 'הרבה רעיונות, מעט חיבורים ביניהם.', next: 'לחבר: לחפש עוד סיבה לנקודות שיש להן כבר סיבה אחת.' },
+  4: { t: 'הרבה נקודות, הרבה קשרים', d: 'רחבה ועמוקה. המפה הכי שימושית לפעולה.', next: 'לבדוק עם ראיות, ולהתחיל לחשוב על פעולה.' },
+};
+const list = (names) => names.length <= 1 ? names.join('') : names.slice(0, -1).join(', ') + ' ו' + names[names.length - 1];
+const qn = (n) => `״<bdi>${esc(n)}</bdi>״`;
+let cur = 0;
+
+function render(i) {
+  cur = i;
+  const m = DATA[i], r = m.r, name = (id) => m.pois.find((p) => p.id === id)?.name || '';
+  const sentence = (c) => c.sign === '+' ? `כש־${qn(name(c.from))} עולה, ${qn(name(c.to))} עולה.` : `כש־${qn(name(c.from))} עולה, יש ירידה ב־${qn(name(c.to))}.`;
+  const Q = QUAD[r.quadrant];
+  const pct = Math.round(r.systemicity * 100);
+  // dot position on the grid: x = systemicity (0..0.6), y = complexity (0..40); lines at the middle
+  const x = Math.min(r.systemicity / (GRID.s * 2), 0.97) * 100, y = Math.min(r.complexity / (GRID.c * 2), 0.95) * 100;
+  const quadCell = (n) => `<div class="${n === r.quadrant ? 'on' : n === 4 ? 'goal' : ''}"><strong>${QUAD[n].t}</strong><span>${QUAD[n].d}</span>${n === 4 && r.quadrant !== 4 ? '<span>המטרה.</span>' : ''}</div>`;
+  const almost = r.almostStars.map(name);
+
+  const loopsHtml = r.loops.length ? r.loops.map((l, k) => {
+    const names = l.ids.map(name), path = `${names.map((n) => `<bdi>${esc(n)}</bdi>`).join(', ')} וחוזר ל־<bdi>${esc(names[0])}</bdi>`;
+    let read = '';
+    if (l.type === 'balancing') read = 'לולאה מאזנת מרסנת את עצמה ושומרת על יציבות.';
+    else if (l.reading === 'both-ways') read = `בכיוון אחד היא מעגל מיטיב: ${list(l.improves.concat(l.suffers).map((id) => qn(name(id))))} זזות יחד לכיוון הרצוי. בכיוון ההפוך היא מעגל קסמים: כולן זזות יחד לכיוון שלא רוצים.`;
+    else if (l.reading === 'trade-off') read = `בכל כיוון שהיא מסתובבת, משהו משתנה לטובה ומשהו לרעה: ${list(l.improves.map((id) => qn(name(id))))} מול ${list(l.suffers.map((id) => qn(name(id))))}. זו פשרה מובנית שכדאי לשקול.`;
+    else read = 'לנקודות בלולאה לא סומן כיוון רצוי, ולכן עוד אי אפשר לדעת אם היא מעגל מיטיב או מעגל קסמים.';
+    const ask = l.type === 'balancing' ? 'מה הלולאה הזו שומרת יציב בארגון? האם זה טוב?' : 'איפה הייתם נכנסים ללולאה הזו, כדי לחזק אותה או לעצור אותה?';
+    return `<div class="item loopi"><h3>לולאה ${k + 1} · ${l.type === 'reinforcing' ? 'מעצימה' : 'מאזנת'} · ${l.ids.length} נקודות</h3><p>${path}</p><p>${read}</p><p class="ask">${ask}</p></div>`;
+  }).join('') : `<p>עוד אין לולאות במפה. לולאה נוצרת כששרשרת קשרים חוזרת לנקודה שממנה יצאה, והיא הלב של המפה.</p>
+    ${r.loopHints.length ? `<p>כדאי לשאול על סוף השרשראות הארוכות במפה:</p><ul>${r.loopHints.map((h) => `<li>האם ${qn(name(h.from))} משפיע בחזרה על ${qn(name(h.to))}?</li>`).join('')}</ul>` : ''}`;
+
+  const levHtml = r.leverage.length ? r.leverage.map((l, k) => `<div class="item"><h3>${k + 1}. <bdi>${esc(name(l.id))}</bdi></h3>
+      <p>שינוי כאן מגיע ל${l.reach === 1 ? 'נקודת עניין אחת' : `־${l.reach} נקודות עניין`} במורד השרשרת: ${list(l.reached.map((id) => qn(name(id))))}.</p>
+      ${l.directed ? `<p class="muted">מהן ${l.directed} עם כיוון רצוי.</p>` : ''}
+      <p class="ask">אם הייתם היועצים, מה הייתם עושים כאן? מה הייתם מציעים למנהלים?</p></div>`).join('')
+    : '<p>עוד אין שרשראות של קשרים שהתקבלו, ולכן עוד אין נקודות מינוף.</p>';
+
+  const contested = r.fog.concat(r.parked);
+  const contHtml = contested.length ? contested.map((c) => `<div class="item"><p><span class="tag fog">${c.status === 'fog' ? 'ערפל' : 'בהמתנה'}</span></p><p>${sentence(c)}</p>
+      ${c.lastResult ? `<p class="muted">בהצבעה: השתכנעתי ${c.lastResult.yes} · לא השתכנעתי ${c.lastResult.no} · עוד לא הכרעתי ${c.lastResult.undecided}</p>` : ''}
+      <p class="ask">${c.status === 'fog' ? 'איזה מידע הייתם אוספים כדי להכריע? ממי?' : 'מה גרם לקבוצה לפקפק? מה היה משנה את התמונה?'}</p></div>`).join('')
+    : '<p>אין קשרים בערפל או בהמתנה. כל הקשרים במפה התקבלו.</p>';
+
+  const ev = r.evidence, evPct = Math.round(ev.share * 100);
+  const notMeasured = r.measures.notMeasured.map(name);
+  const up = r.directions.up.map(name), down = r.directions.down.map(name);
+
+  document.getElementById('report').innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:6px"><h1>דוח הניתוח · ${esc(m.title)}</h1>
+      <p class="q">שאלת החקר: ${esc(m.question)}</p><p class="muted">${esc(m.note)}</p></div>
+    <div class="lead"><p><strong>בשורה אחת:</strong> ${Q.t}. ${r.loops.length ? (r.loops.length === 1 ? 'יש במפה לולאה אחת.' : `יש במפה ${r.loops.length} לולאות.`) : 'עוד אין לולאות.'} ${contested.length ? (contested.length === 1 ? 'קשר אחד עוד במחלוקת.' : `${contested.length} קשרים עוד במחלוקת.`) : ''} השלב הבא: ${Q.next}</p></div>
+
+    <section class="card" aria-labelledby="s1"><h2 id="s1">1. רוחב ועומק</h2>
+      <div class="nums">
+        <div class="num"><b>${r.complexity}</b><span>רוחב (מורכבות): נקודות עניין במפה</span></div>
+        <div class="num"><b>${r.systemicity.toFixed(2)}</b><span>עומק (מערכתיות): ${r.stars} מתוך ${r.complexity} עם כוכב זהב</span></div>
+      </div>
+      <p>עומק נמדד לפי נקודות עניין שיש להן שתי סיבות או יותר: אלה הנקודות שהמפה מסבירה היטב. כאן ${pct}% מהנקודות כאלה. ברוב התאוריות והמודלים העומק נמוך מ־0.30.</p>
+      <div class="gridwrap" role="img" aria-label="המפה נמצאת ברבע: ${Q.t}">
+        <div class="axis-y">רוחב · נקודות עניין</div>
+        <div class="quad">${quadCell(3)}${quadCell(4)}${quadCell(1)}${quadCell(2)}
+          <span class="dot" style="left:${x}%;bottom:${y}%"></span><span class="dotlabel" style="left:${x}%;bottom:${y}%">המפה שלכם</span></div>
+        <div class="axis-x">עומק · מערכתיות</div>
+      </div>
+      <p class="muted">הקווים: ${GRID.c} נקודות עניין לרוחב, ${GRID.s.toFixed(2)} לעומק.</p>
+      ${almost.length ? `<h3>הדרך הקצרה לעומק</h3><p>לנקודות האלה יש כבר סיבה אחת. סיבה נוספת לכל אחת תיתן לה כוכב:</p>
+        <ul>${almost.slice(0, 5).map((n) => `<li><bdi>${esc(n)}</bdi></li>`).join('')}</ul>${almost.length > 5 ? `<p class="muted">ועוד ${almost.length - 5}.</p>` : ''}` : ''}
+    </section>
+
+    <section class="card" aria-labelledby="s2"><h2 id="s2">2. לולאות <span class="n">(${r.loops.length})</span></h2>${loopsHtml}</section>
+    <section class="card" aria-labelledby="s3"><h2 id="s3">3. נקודות מינוף</h2><p class="muted">הנקודות שמשפיעות על הכי הרבה נקודות אחרות, ישירות ודרך שרשרת של קשרים שהתקבלו.</p>${levHtml}</section>
+    <section class="card" aria-labelledby="s4"><h2 id="s4">4. ידע במחלוקת <span class="n">(${contested.length})</span></h2><p class="muted">ערפל וקשרים בהמתנה הם שאלות פתוחות, לא שאריות.</p>${contHtml}</section>
+
+    <section class="card" aria-labelledby="s5"><h2 id="s5">5. ראיות ומדידה</h2>
+      <p>${ev.external} מתוך ${ev.onMap} קשרים במפה נשענים גם על ראיה חיצונית (${evPct}%).</p>
+      <div class="bar" role="img" aria-label="${evPct}% עם ראיה חיצונית"><i style="width:${evPct}%"></i></div>
+      <p class="muted">הבסיס של המפה הוא ניסיון אישי. כל ראיה חיצונית מקרבת אותה ל״הרבה קולות ומידע מדויק״.</p>
+      <p>${r.measures.measured.length} מתוך ${r.complexity} נקודות עניין עם דרך למדוד.</p>
+      ${notMeasured.length ? `<p class="muted">עוד בלי דרך למדוד: ${list(notMeasured.slice(0, 4).map((n) => `<bdi>${esc(n)}</bdi>`))}${notMeasured.length > 4 ? ` ועוד ${notMeasured.length - 4}` : ''}.</p>` : ''}
+      <p class="ask">איך הייתם מודדים את נקודות המינוף? מה מנהל היה יכול לבדוק כל חודש?</p>
+    </section>
+
+    <section class="card" aria-labelledby="s6"><h2 id="s6">6. יעדים וסיכונים</h2>
+      ${up.length || down.length ? `
+        ${up.length ? `<p><span class="up">נרצה יותר:</span> ${list(up.map((n) => `<bdi>${esc(n)}</bdi>`))}. אלה יעדים.</p>` : ''}
+        ${down.length ? `<p><span class="down">נרצה פחות:</span> ${list(down.map((n) => `<bdi>${esc(n)}</bdi>`))}. אלה סיכונים.</p>` : ''}
+        ${r.blindSpots.length ? `<p>אין עדיין סיבה ידועה ל־${list(r.blindSpots.map((id) => qn(name(id))))}. אין עליהן עדיין מנוף.</p>` : '<p>לכל יעד וסיכון יש לפחות סיבה אחת במפה.</p>'}`
+        : '<p>עוד לא סומן כיוון רצוי לאף נקודה. סימון ״נרצה יותר״ או ״נרצה פחות״ יהפוך נקודות ליעדים ולסיכונים, ויראה אם הלולאות הן מעגל מיטיב או מעגל קסמים.</p>'}
+    </section>
+
+    <section class="card" aria-labelledby="s7"><h2 id="s7">7. מהמפה לפרקטיקה</h2>
+      <p>השאלות ״לחשוב״ בכל חלק של הדוח מובילות לשאלה אחת: אם הייתם היועצים, מה הייתם עושים על המפה הזו? איפה הייתם פועלים, ומה הייתם מציעים למנהלים?</p>
+      <p class="muted">את התשובות כותבים במצגת של הקבוצה.</p>
+    </section>`;
+  document.querySelectorAll('#tabs button').forEach((b, k) => b.setAttribute('aria-selected', k === i));
+}
+
+document.getElementById('tabs').innerHTML = DATA.map((m, k) => `<button role="tab" id="t${k}" aria-controls="report">${esc(m.title)}</button>`).join('');
+document.querySelectorAll('#tabs button').forEach((b, k) => {
+  b.addEventListener('click', () => { render(k); try { history.replaceState(null, '', '#' + 'map-' + DATA[k].key); } catch (e) {} });
+  b.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const n = (k + (e.key === 'ArrowLeft' ? 1 : -1) + DATA.length) % DATA.length;
+    document.getElementById('t' + n).focus(); render(n);
+  });
+});
+const fromHash = () => { const k = DATA.findIndex((m) => location.hash === '#map-' + m.key); render(k < 0 ? 0 : k); };
+window.addEventListener('hashchange', fromHash);
+fromHash();
+}
+</script>
+</body>
+</html>
