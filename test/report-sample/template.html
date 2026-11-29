@@ -92,6 +92,12 @@ ul{padding-inline-start:20px;display:flex;flex-direction:column;gap:4px}
 .seg button{font:inherit;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--action);background:var(--surface);color:var(--action);font-weight:600;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--action);color:var(--paper)}
 .err{color:var(--red-text);font-weight:600;font-size:14px}
+.ideas{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.idea{display:flex;gap:8px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;background:var(--cream);border-radius:8px;padding:8px 12px}
+.idea .dir{font-weight:700;color:var(--ink)}
+.linkbtn{font:inherit;font-size:14px;background:none;border:0;color:var(--action);text-decoration:underline;cursor:pointer;min-height:32px}
+.ideaform{display:flex;flex-direction:column;gap:8px;background:var(--cream);border-radius:8px;padding:12px}
+.ideaform textarea{font:inherit;font-size:16px;min-height:72px;padding:8px 10px;border-radius:4px;border:1px solid #838C89;background:var(--surface);color:var(--text);resize:vertical}
 .toast{position:fixed;inset-inline:16px;bottom:16px;margin:0 auto;max-width:560px;background:var(--ink);color:var(--paper);border-radius:8px;padding:12px 16px;z-index:11;display:none}
 .toast.on{display:block}
 @media(max-width:600px){.dotlabel{display:none}.quad{min-height:320px}section{padding:16px}.quad>div span:not(.qtag){display:none}h2{font-size:20px}.big{font-size:28px}}
@@ -271,8 +277,8 @@ function render(i) {
     ${r.leverage.length ? r.leverage.map((l) => `<div class="block"><h3 style="font-size:18px"><bdi>${esc(name(l.id))}</bdi></h3>
       <p>השפעה על ${count(l.reach, 'נקודת עניין', 'נקודות עניין', true)} בהמשך השרשרת${l.directed ? `, ${l.directed} מהן עם כיוון רצוי` : ''}:</p>
       <p class="detail">${list(l.reached.map((id) => `<bdi>${esc(name(id))}</bdi>`))}</p>
-      <div class="row" style="justify-content:flex-start;gap:6px"><button class="act" data-open="${esc(l.id)}">פתיחה במפה הקבוצתית</button><button class="act" data-draft-from="${esc(l.id)}">+ רעיון להשפעה</button></div></div>`).join('')
-      + '<p class="ask"><b>לחשוב:</b> אם הייתם היועצים, מה הייתם עושים כאן? מה הייתם מציעים למנהלים?</p>'
+      <div class="ideas" data-poi="${esc(l.id)}"></div></div>`).join('')
+      + '<p class="ask"><b>לחשוב:</b> אם הייתם היועצים, מה הייתם עושים כאן? מה הייתם מציעים למנהלים? כל רעיון נכנס לרשימה של הקבוצה, ומשם למצגת.</p>'
       : '<p>עוד אין שרשראות של קשרים שהתקבלו, ולכן עוד אין נקודות מינוף.</p>'}
   </section>`;
 
@@ -315,6 +321,7 @@ function render(i) {
   document.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => showOnMap(b.dataset.show)));
   document.querySelectorAll('#chips button').forEach((b) => b.addEventListener('click', () => highlight(b.dataset.mode)));
   document.querySelectorAll('#tabs button').forEach((b, k) => b.setAttribute('aria-selected', k === i));
+  document.querySelectorAll('.ideas').forEach((el) => renderIdeas(el.dataset.poi));
   drawMap(m);
   highlight(r.leverage.length ? 'lev' : 'all');
   closePoiPanel();
@@ -382,6 +389,49 @@ function openDraft({ from = '', to = '', suggest = [] }) {
   upd();
   (from ? (to ? box.querySelector('[data-sign]') : $('d-to')) : $('d-from')).focus();
 }
+// ---- intervention ideas: a shared list per leverage point (in the app: groups/{g}/interventions) ----
+const ME = 'נוי לוי';
+const IDEAS = {};
+const ideasOf = (poi) => ((IDEAS[DATA[cur].key] ||= {})[poi] ||= []);
+const verb = (d) => d === 'down' ? 'להפחית' : 'להגביר';
+function renderIdeas(poi) {
+  const el = document.querySelector(`.ideas[data-poi="${CSS.escape(poi)}"]`); if (!el) return;
+  const list = ideasOf(poi);
+  el.innerHTML = `<h3 style="font-size:15px">רעיונות להתערבות${list.length ? ` (${list.length})` : ''}</h3>`
+    + (list.length ? list.map((it, k) => `<div class="idea"><span><span class="dir">${verb(it.dir)}:</span> <span dir="auto">${esc(it.text)}</span> <span class="detail">· ${esc(it.by)}</span></span>${it.by === ME ? `<button class="linkbtn" data-del="${k}" aria-label="מחיקה: ${esc(it.text.slice(0, 40))}">מחיקה</button>` : ''}</div>`).join('')
+      : '<p class="detail">עוד אין רעיונות כאן. מה הייתם עושים?</p>')
+    + `<div class="row" style="justify-content:flex-start;gap:6px"><button class="act" data-idea-new>+ רעיון להתערבות</button><button class="act" data-open="${esc(poi)}">פתיחה במפה הקבוצתית</button></div>`;
+}
+function openIdeaForm(poi) {
+  const el = document.querySelector(`.ideas[data-poi="${CSS.escape(poi)}"]`), p = DATA[cur].pois.find((x) => x.id === poi);
+  let dir = p.desiredDirection === 'down' ? 'down' : p.desiredDirection === 'up' ? 'up' : '';
+  const form = document.createElement('div'); form.className = 'ideaform';
+  const q = () => dir ? `איך אפשר ${verb(dir)} את ״<bdi>${esc(p.name)}</bdi>״?` : `איך הייתם משפיעים על ״<bdi>${esc(p.name)}</bdi>״?`;
+  form.innerHTML = `<label class="field" for="idea-t"><span id="idea-q">${q()}</span></label>
+    <div class="seg" role="group" aria-label="לאיזה כיוון"><button type="button" data-d="up" aria-pressed="${dir === 'up'}">להגביר</button><button type="button" data-d="down" aria-pressed="${dir === 'down'}">להפחית</button></div>
+    <textarea id="idea-t" maxlength="200" aria-describedby="idea-h"></textarea>
+    <p class="detail" id="idea-h">רעיון אחד, במשפט או שניים. עד 200 תווים. כל הקבוצה תראה אותו, עם השם שלך.</p>
+    <p class="err" id="idea-e" role="alert"></p>
+    <div class="row" style="justify-content:flex-start"><button class="primary" data-idea-save>הוספה לרשימה של הקבוצה</button><button class="quiet" data-idea-cancel>ביטול</button></div>`;
+  el.querySelector('[data-idea-new]').closest('.row').replaceWith(form);
+  form.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { dir = b.dataset.d; form.querySelectorAll('[data-d]').forEach((x) => x.setAttribute('aria-pressed', x === b)); form.querySelector('#idea-q').innerHTML = q(); }));
+  form.querySelector('[data-idea-cancel]').addEventListener('click', () => renderIdeas(poi));
+  form.querySelector('[data-idea-save]').addEventListener('click', () => {
+    const t = form.querySelector('#idea-t').value.trim();
+    if (!dir) return form.querySelector('#idea-e').textContent = 'חסר: להגביר או להפחית.';
+    if (!t) return form.querySelector('#idea-e').textContent = 'חסר: הרעיון.';
+    ideasOf(poi).push({ text: t, dir, by: ME }); renderIdeas(poi);
+    toast('הרעיון נוסף לרשימה של הקבוצה.<br><span style="opacity:.85">בדוגמה הזו הוא נשמר רק בדף הזה.</span>');
+    document.querySelector(`.ideas[data-poi="${CSS.escape(poi)}"] [data-idea-new]`).focus();
+  });
+  form.querySelector('#idea-t').focus();
+}
+document.querySelector('main').addEventListener('click', (e) => {
+  const b0 = e.target.closest('button'); if (!b0) return;
+  const box = b0.closest('.ideas');
+  if (box && b0.hasAttribute('data-idea-new')) return openIdeaForm(box.dataset.poi);
+  if (box && b0.hasAttribute('data-del')) { ideasOf(box.dataset.poi).splice(+b0.dataset.del, 1); renderIdeas(box.dataset.poi); box.querySelector('[data-idea-new]').focus(); return; }
+});
 document.querySelector('main').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.hasAttribute('data-open')) openGroupMap(b.dataset.open);
