@@ -120,7 +120,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   useEffect(() => { if (inFocus && proposal) { setFull(false); canvas.current?.focusOn([proposal.from, proposal.to]); } }, [inFocus ? proposal?.id : null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (st?.discussion) setFull(false); }, [st?.discussion?.key]);
   useEffect(() => { if (!isMyTurn && (panel.kind === 'addPoi' || panel.kind === 'addCause' || panel.kind === 'newCause' || panel.kind === 'revote')) setPanel({ kind: 'turn' }); }, [isMyTurn]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (st?.relayout && st.relayout.byUid !== uid) { setNotice('המפה סודרה מחדש.'); } }, [st?.relayout?.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (st?.relayout && st.relayout.byUid !== uid) { setNotice('המפה סודרה מחדש.'); setTimeout(() => canvas.current?.fit(), 400); } }, [st?.relayout?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // proposer closes automatically when every voter has voted
   useEffect(() => {
@@ -291,6 +291,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     b.update(stateRef, { relayout: { byUid: uid, at: Date.now(), previous: prev } });
     await b.commit();
     setNotice('המפה סודרה מחדש.');
+    setTimeout(() => canvas.current?.fit(), 400);
   });
   const undoRelayout = () => guard(async () => {
     if (!st?.relayout || !stateRef) return;
