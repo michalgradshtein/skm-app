@@ -3,7 +3,7 @@ import fcose from 'cytoscape-fcose';
 
 cytoscape.use(fcose);
 
-export interface LNode { id: string; name: string; x: number; y: number; tag?: string }
+export interface LNode { id: string; name: string; x: number; y: number; tag?: string; pinned?: boolean }
 export interface LEdge { id: string; from: string; to: string }
 
 // Box sizes as drawn on the map (font 13px, 9px padding, 28px high).
@@ -16,7 +16,7 @@ const MIN_FREE = 70;   // a causeway needs at least this much visible line betwe
 
 type Pt = { x: number; y: number };
 type Box = { id: string; x: number; y: number; w: number; h: number; fixed: boolean };
-const boxOf = (n: LNode, fixed = false): Box => ({ id: n.id, x: n.x, y: n.y, w: boxW(n.name), h: BOX_H, fixed });
+const boxOf = (n: LNode, fixed = false): Box => ({ id: n.id, x: n.x, y: n.y, w: boxW(n.name), h: BOX_H, fixed: fixed || !!n.pinned });
 
 // ---------- geometry ----------
 const overlap = (a: Box, b: Box) => {
@@ -192,11 +192,12 @@ async function arrange(nodes: LNode[], edges: LEdge[], randomTries: number, from
   const attempt = async (randomize: boolean) => {
     try {
       const cy = headless(nodes, edges);
-      await run(cy, { randomize, ...(randomize ? {} : { tile: false }) });
+      const pins = nodes.filter((n) => n.pinned).map((n) => ({ nodeId: n.id, position: { x: n.x, y: n.y } }));
+      await run(cy, { randomize, ...(randomize ? {} : { tile: false }), ...(pins.length ? { fixedNodeConstraint: pins, tile: false } : {}) });
       const boxes = nodes.map((n) => { const q = cy.getElementById(n.id).position(); return { ...boxOf(n), x: q.x, y: q.y }; });
       cy.destroy();
       separate(boxes);
-      if (randomize) { alignTo(boxes, prev); separate(boxes); }
+      if (randomize && !nodes.some((n) => n.pinned)) { alignTo(boxes, prev); separate(boxes); }
       tries.push(boxes);
     } catch { /* skip this try */ }
   };

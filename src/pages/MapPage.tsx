@@ -124,6 +124,8 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   const revotable = d.causeways.filter((c) => c.status === 'parked' || c.status === 'fog');
   const canAct = isMyTurn && st!.phase === 'turn' && !st!.actionDone && connected && playOpen;
   const canArrange = (isMyTurn || isInstructor) && sessionOk && st!.phase === 'turn' && playOpen;
+  // anyone in the group may move a POI by hand, at any time while the map is open (shared with everyone)
+  const canMove = (isInstructor || (sessionOk && playOpen && !!st?.order.includes(uid))) && connected;
 
   // focus the map on the proposal
   useEffect(() => { if (inFocus && proposal) { setFull(false); canvas.current?.focusOn([proposal.from, proposal.to]); } }, [inFocus ? proposal?.id : null]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -288,7 +290,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     const b = writeBatch(db);
     b.update(stateRef, { currentUid: next, phase: 'turn', actionDone: false, lastAction: null, causewayId: null, discussion: null, resultFor: null });
     // end-of-turn tidy: if the map got messy, re-arrange it for everyone (POIs glide to their new places)
-    const ln = d.pois.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y }));
+    const ln = d.pois.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y, pinned: !!p.pinned }));
     const le = d.causeways.map((c) => ({ id: c.id, from: c.from, to: c.to }));
     if (needsTidy(ln, le)) {
       try {
@@ -310,7 +312,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     d.pois.forEach((p) => { prev[p.id] = { x: p.x, y: p.y }; });
     const pos = await relayout(d.pois.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y })), d.causeways.map((c) => ({ id: c.id, from: c.from, to: c.to })));
     const b = writeBatch(db);
-    Object.entries(pos).forEach(([id, xy]) => b.update(doc(db, gPath, 'pois', id), xy));
+    Object.entries(pos).forEach(([id, xy]) => b.update(doc(db, gPath, 'pois', id), { ...xy, pinned: false }));
     b.update(stateRef, { relayout: { byUid: uid, at: Date.now(), previous: prev } });
     await b.commit();
     setNotice('המפה סודרה מחדש.');
@@ -325,7 +327,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     setNotice('');
   });
 
-  const onDragEnd = (id: string, x: number, y: number) => { if (canArrange) updateDoc(doc(db, gPath, 'pois', id), { x, y }).catch(() => {}); };
+  const onDragEnd = (id: string, x: number, y: number) => { if (canMove) updateDoc(doc(db, gPath, 'pois', id), { x, y, pinned: true }).catch(() => {}); };
 
   // ---------- pieces ----------
   const selected = selectedPoi ? d.pois.find((p) => p.id === selectedPoi) : null;
@@ -528,7 +530,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
           edges={visibleEdges.concat(proposal && (proposal.status === 'listening' || proposal.status === 'voting') && !visibleEdges.includes(proposal) ? [proposal] : [])
             .map((c) => ({ id: c.id, from: c.from, to: c.to, sign: c.sign, status: c.status, thick: c.hasExternal }))}
           starred={stars} selectedPoi={selectedPoi} loop={shownLoop ? { nodes: shownLoop.ids, edges: shownLoop.edgeIds } : null}
-          proposedEdge={inFocus && proposal ? proposal.id : null} canDrag={canArrange && !busy} faded={!connected}
+          proposedEdge={inFocus && proposal ? proposal.id : null} canDrag={canMove} faded={!connected}
           onSelectPoi={(id) => { setSelectedPoi(id); setLoopShown(null); setMapLoop(null); setPanel(id ? { kind: 'poi', id } : { kind: 'turn' }); setPanelOpen(true); }}
           onSelectEdge={(id) => { setSelectedPoi(null); setPanel({ kind: 'edge', id }); setPanelOpen(true); }}
           onDragEnd={onDragEnd} />

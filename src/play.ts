@@ -11,6 +11,8 @@ export interface Evidence { kind: 'personal' | 'external'; source?: 'public' | '
 export interface MapPoi {
   id: string; name: string; explanation: string; tags: string[]; measure: string; desiredDirection: Direction;
   ownerUid: string; ownerName: string; zonePoiId: string; x: number; y: number; createdAt?: Timestamp;
+  /** moved by hand: the end-of-turn tidy leaves it where it is */
+  pinned?: boolean;
 }
 export interface MapCauseway {
   id: string; from: string; to: string; sign: Sign; why: string; proposerUid: string; proposerName: string;
