@@ -10,7 +10,7 @@ import { EMPTY_TALLY, useGroupMap, type Evidence, type MapCauseway, type MapPoi,
 import { MapCanvas, type MapCanvasHandle } from '../MapCanvas';
 import { findLoops, loopClosedBy, loopTypeHe, starred as starOf, type GEdge } from '../graph';
 import { decide, OUTCOME_HE, Q, questionAfterResult } from '../discussion';
-import { placeNewPoi, relayout } from '../layout';
+import { needsTidy, placeNewPoi, relayout, tidy } from '../layout';
 import { Dialog, Mark, Sentence, sentenceText, SignBadge } from '../ui';
 import { HelpCard, HelpLink, type HELP } from '../helpCards';
 import type { Group, Sign } from '../types';
@@ -131,7 +131,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   // the map is drawn anew when entering or leaving full screen: show all of it
   useEffect(() => { const t = setTimeout(() => canvas.current?.fit(), 120); return () => clearTimeout(t); }, [full]);
   useEffect(() => { if (!isMyTurn && (panel.kind === 'addPoi' || panel.kind === 'addCause' || panel.kind === 'newCause' || panel.kind === 'revote')) setPanel({ kind: 'turn' }); }, [isMyTurn]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (st?.relayout && st.relayout.byUid !== uid) { setNotice('המפה סודרה מחדש.'); setTimeout(() => canvas.current?.fit(), 400); } }, [st?.relayout?.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (st?.relayout && st.relayout.byUid !== uid) { setNotice('המפה סודרה מחדש.'); setTimeout(() => canvas.current?.fit(), 1000); } }, [st?.relayout?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // proposer closes automatically when every voter has voted
   useEffect(() => {
@@ -287,6 +287,17 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     }
     const b = writeBatch(db);
     b.update(stateRef, { currentUid: next, phase: 'turn', actionDone: false, lastAction: null, causewayId: null, discussion: null, resultFor: null });
+    // end-of-turn tidy: if the map got messy, re-arrange it for everyone (POIs glide to their new places)
+    const ln = d.pois.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y }));
+    const le = d.causeways.map((c) => ({ id: c.id, from: c.from, to: c.to }));
+    if (needsTidy(ln, le)) {
+      try {
+        const pos = await tidy(ln, le);
+        const moved = Object.entries(pos).filter(([id, xy]) => { const p0 = d.pois.find((p) => p.id === id); return p0 && Math.hypot(p0.x - xy.x, p0.y - xy.y) > 2; });
+        moved.forEach(([id, xy]) => b.update(doc(db, gPath, 'pois', id), xy));
+        if (moved.length) b.update(stateRef, { relayout: { byUid: 'auto', at: Date.now(), previous: {} } });
+      } catch { /* the turn still passes */ }
+    }
     if (wrapped && !firstRoundDone && !demo && group) b.update(doc(db, coursePath, 'groups', group.id), { firstRoundDone: true });
     await b.commit();
     setNotice(passing ? '' : '');
@@ -303,7 +314,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     b.update(stateRef, { relayout: { byUid: uid, at: Date.now(), previous: prev } });
     await b.commit();
     setNotice('המפה סודרה מחדש.');
-    setTimeout(() => canvas.current?.fit(), 400);
+    setTimeout(() => canvas.current?.fit(), 1000);
   });
   const undoRelayout = () => guard(async () => {
     if (!st?.relayout || !stateRef) return;

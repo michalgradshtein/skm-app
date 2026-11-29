@@ -99,6 +99,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
   useEffect(() => {
     const cy = cyRef.current!;
     const firstFill = cy.nodes().length === 0 && p.pois.length > 0;
+    const moves: { n: cytoscape.NodeSingular; to: { x: number; y: number } }[] = [];
     cy.batch(() => {
       const ids = new Set(p.pois.map((x) => x.id));
       cy.nodes().forEach((n) => { if (!ids.has(n.id())) n.remove(); });
@@ -107,7 +108,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
         if (n.empty()) cy.add({ group: 'nodes', data: { id: poi.id, name: poi.name, dir: poi.dir || '' }, position: { x: poi.x, y: poi.y } });
         else {
           n.data({ name: poi.name, dir: poi.dir || '' });
-          if (dragging.current !== poi.id) n.position({ x: poi.x, y: poi.y });
+          if (dragging.current !== poi.id) moves.push({ n, to: { x: poi.x, y: poi.y } });
         }
       }
       const eids = new Set(p.edges.map((x) => x.id));
@@ -121,6 +122,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
         else e.data(data);
       }
     });
+    // POIs that moved glide to their new place (about a second), so everyone can follow where each one went
+    const calm = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    for (const { n, to } of moves) {
+      const from = n.position();
+      if (Math.hypot(from.x - to.x, from.y - to.y) < 3 || calm || firstFill) { n.stop(); n.position(to); }
+      else { n.stop(); n.animate({ position: to }, { duration: 900, easing: 'ease-in-out-cubic' }); }
+    }
     if (firstFill) cy.fit(undefined, 40);
   }, [p.pois, p.edges]);
 

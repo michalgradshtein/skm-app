@@ -162,30 +162,64 @@ export async function placeNewPoi(nodes: LNode[], edges: LEdge[], fresh: { id: s
   return { x: Math.round(best.x), y: Math.round(best.y) };
 }
 
-/**
- * "סידור המפה": a full re-arrange (one undo). fCoSE runs a few times from different
- * starts; the cleanest result wins (fewest crossings and lines through POIs).
- */
-export async function relayout(nodes: LNode[], edges: LEdge[]): Promise<Record<string, Pt>> {
-  const tries: Map<string, Box>[] = [];
-  for (let t = 0; t < 8; t++) {
+/** Turn and mirror a layout so it sits as close as possible to where the POIs were: less jumping. */
+function alignTo(boxes: Box[], prev: Map<string, Pt>) {
+  const ids = boxes.filter((b) => prev.has(b.id));
+  if (ids.length < 2) return;
+  const cx = (arr: Pt[]) => ({ x: arr.reduce((s, q) => s + q.x, 0) / arr.length, y: arr.reduce((s, q) => s + q.y, 0) / arr.length });
+  const cNew = cx(ids), cOld = cx(ids.map((b) => prev.get(b.id)!));
+  let best = { cost: Infinity, ang: 0, flip: 1 };
+  for (const flip of [1, -1]) for (let k = 0; k < 24; k++) {
+    const ang = (Math.PI * 2 * k) / 24, co = Math.cos(ang), si = Math.sin(ang);
+    let cost = 0;
+    for (const b of ids) {
+      const dx = (b.x - cNew.x) * flip, dy = b.y - cNew.y;
+      const o = prev.get(b.id)!;
+      cost += Math.hypot(cOld.x + dx * co - dy * si - o.x, cOld.y + dx * si + dy * co - o.y);
+    }
+    if (cost < best.cost) best = { cost, ang, flip };
+  }
+  const co = Math.cos(best.ang), si = Math.sin(best.ang);
+  for (const b of boxes) {
+    const dx = (b.x - cNew.x) * best.flip, dy = b.y - cNew.y;
+    b.x = cOld.x + dx * co - dy * si; b.y = cOld.y + dx * si + dy * co;
+  }
+}
+
+async function arrange(nodes: LNode[], edges: LEdge[], randomTries: number, fromCurrent: boolean): Promise<Record<string, Pt>> {
+  const prev = new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y }]));
+  const tries: Box[][] = [];
+  const attempt = async (randomize: boolean) => {
     try {
       const cy = headless(nodes, edges);
-      await run(cy, { randomize: true });
+      await run(cy, { randomize, ...(randomize ? {} : { tile: false }) });
       const boxes = nodes.map((n) => { const q = cy.getElementById(n.id).position(); return { ...boxOf(n), x: q.x, y: q.y }; });
       cy.destroy();
       separate(boxes);
-      tries.push(new Map(boxes.map((b) => [b.id, b])));
-    } catch { /* try again */ }
-  }
-  if (!tries.length) {
-    const boxes = nodes.map((n) => boxOf(n)); separate(boxes); tries.push(new Map(boxes.map((b) => [b.id, b])));
-  }
-  const best = tries.reduce((a, b) => (score(b, edges) < score(a, edges) ? b : a));
+      if (randomize) { alignTo(boxes, prev); separate(boxes); }
+      tries.push(boxes);
+    } catch { /* skip this try */ }
+  };
+  if (fromCurrent) await attempt(false);
+  for (let t = 0; t < randomTries; t++) await attempt(true);
+  if (!tries.length) { const boxes = nodes.map((n) => boxOf(n)); separate(boxes); tries.push(boxes); }
+  // cleanest wins; among equally clean ones, the one that moves POIs the least
+  const cost = (bs: Box[]) => score(new Map(bs.map((b) => [b.id, b])), edges) * 100
+    + bs.reduce((s, b) => s + Math.hypot(b.x - prev.get(b.id)!.x, b.y - prev.get(b.id)!.y), 0) / Math.max(1, bs.length) * 0.05;
+  const best = tries.reduce((a, b) => (cost(b) < cost(a) ? b : a));
   const out: Record<string, Pt> = {};
   best.forEach((b) => { out[b.id] = { x: Math.round(b.x), y: Math.round(b.y) }; });
   return out;
 }
+
+/** "סידור המפה": a full re-arrange (one undo). The cleanest of several fCoSE runs wins. */
+export function relayout(nodes: LNode[], edges: LEdge[]) { return arrange(nodes, edges, 8, true); }
+
+/** Is the map messy enough to tidy at the end of a turn? (a crossing, a line under a POI, an overlap) */
+export function needsTidy(nodes: LNode[], edges: LEdge[]) { return nodes.length >= 3 && layoutScore(nodes, edges) >= 12; }
+
+/** End-of-turn tidy: same as "סידור המפה", but prefers the layout that moves POIs the least. */
+export function tidy(nodes: LNode[], edges: LEdge[]) { return arrange(nodes, edges, 6, true); }
 
 /** For tests and checks: how clean a layout is (0 = no crossings, no lines through POIs, no overlaps). */
 export function layoutScore(nodes: LNode[], edges: LEdge[]) {
