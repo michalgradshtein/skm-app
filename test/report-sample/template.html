@@ -63,12 +63,38 @@ ul{padding-inline-start:20px;display:flex;flex-direction:column;gap:4px}
 .quad{position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;border-radius:8px;overflow:hidden;min-height:280px;box-shadow:inset 0 0 0 1px var(--divider)}
 .quad>div{padding:10px 12px;direction:rtl;font-size:14px;color:var(--text2);display:flex;flex-direction:column;gap:2px;box-shadow:inset 0 0 0 .5px var(--divider)}
 .quad>div strong{color:var(--ink)}
-.quad>div.on{background:var(--mint)}
 .dot{position:absolute;width:18px;height:18px;border-radius:50%;background:var(--action);border:3px solid var(--surface);box-shadow:0 0 0 2px var(--action);transform:translate(-50%,50%)}
 .dotlabel{position:absolute;transform:translate(-50%,calc(50% + 24px));font-size:14px;font-weight:700;color:var(--action);white-space:nowrap;background:var(--surface);padding:0 6px;border-radius:4px;direction:rtl}
 .bar{height:12px;border-radius:999px;background:var(--cream);box-shadow:inset 0 0 0 1px var(--divider);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--plus)}
-@media(max-width:600px){section{padding:16px}.quad>div:not(.on) span{display:none}h2{font-size:20px}.big{font-size:28px}}
+/* grid colours carry meaning: goal, knowledge traps, hardest to navigate */
+.quad>div.q4{background:light-dark(#DCEBE1,#1E3A2A)}
+.quad>div.q2,.quad>div.q3{background:light-dark(#F7EEDC,#3A3222)}
+.quad>div.q1{background:light-dark(#F6DDD5,#43261E)}
+.quad>div.on{box-shadow:inset 0 0 0 3px var(--action)}
+.qtag{font-size:14px;font-weight:700;color:var(--ink)}
+.quad svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.gridkey{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--text2)}
+.gridkey span{display:inline-flex;align-items:center;gap:6px}
+.gridkey i{width:16px;height:16px;border-radius:4px;display:inline-block;box-shadow:inset 0 0 0 1px var(--divider)}
+/* acting on the report */
+.act{font:inherit;font-size:14px;min-height:36px;padding:0 12px;border-radius:999px;cursor:pointer;border:1px dashed var(--action);background:var(--surface);color:var(--action);font-weight:600}
+.primary{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:4px;cursor:pointer;border:0;background:var(--action);color:var(--paper);font-weight:700}
+.quiet{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:4px;cursor:pointer;border:1px solid var(--action);background:var(--surface);color:var(--action);font-weight:600}
+.li{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#poiPanel{display:none;gap:8px;align-items:center;flex-wrap:wrap;background:var(--cream);border-radius:8px;padding:10px 14px}
+#poiPanel.open{display:flex}
+.overlay{position:fixed;inset:0;background:rgba(29,62,69,.35);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+.dialog{background:var(--surface);border-radius:8px;padding:22px;width:min(520px,100%);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.field{display:flex;flex-direction:column;gap:4px;font-weight:600;color:var(--ink)}
+.field select,.field input{font:inherit;font-size:16px;min-height:44px;padding:0 10px;border-radius:4px;border:1px solid #838C89;background:var(--surface);color:var(--text)}
+.seg{display:flex;gap:8px}
+.seg button{font:inherit;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--action);background:var(--surface);color:var(--action);font-weight:600;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--action);color:var(--paper)}
+.err{color:var(--red-text);font-weight:600;font-size:14px}
+.toast{position:fixed;inset-inline:16px;bottom:16px;margin:0 auto;max-width:560px;background:var(--ink);color:var(--paper);border-radius:8px;padding:12px 16px;z-index:11;display:none}
+.toast.on{display:block}
+@media(max-width:600px){.dotlabel{display:none}.quad{min-height:320px}section{padding:16px}.quad>div span:not(.qtag){display:none}h2{font-size:20px}.big{font-size:28px}}
 @media(prefers-reduced-motion:no-preference){.dot{transition:left .4s,bottom .4s}}
 </style>
 </head>
@@ -82,7 +108,9 @@ ul{padding-inline-start:20px;display:flex;flex-direction:column;gap:4px}
     <div class="row"><h2 id="map-h">המפה שלכם</h2><span class="detail" id="shown" aria-live="polite"></span></div>
     <div class="chips" id="chips" aria-label="מה להאיר במפה"></div>
     <div class="map" id="map" role="img" aria-label="מפת הקבוצה. כל מה שמסומן במפה מופיע גם בכתב, בהמשך הדוח."><div id="cy"></div></div>
-    <p class="detail">אפשר להגדיל ולהקטין עם הגלגלת או בצביטה, ולגרור כדי לזוז במפה.</p>
+    <div id="poiPanel" aria-live="polite"></div>
+    <div class="row"><p class="detail">לחיצה על נקודה פותחת אפשרויות. אפשר לגרור נקודות כדי לראות טוב יותר. כאן זה לא משנה את המפה של הקבוצה.</p>
+      <button class="quiet" data-open="">פתיחת המפה הקבוצתית</button></div>
     <div class="legend" aria-hidden="true">
       <span><i class="sw" style="background:#fff;box-shadow:inset 0 0 0 3px #34646D"></i>נקודת מינוף</span>
       <span><i class="sw" style="background:rgba(44,93,133,.35)"></i>לולאה</span>
@@ -92,6 +120,8 @@ ul{padding-inline-start:20px;display:flex;flex-direction:column;gap:4px}
   </section>
   <div id="sections" style="display:flex;flex-direction:column;gap:22px"></div>
 </main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="dlg"></div>
 <script src="lib/cytoscape.min.js"></script>
 <script src="lib/layout-base.js"></script>
 <script src="lib/cose-base.js"></script>
@@ -129,7 +159,7 @@ function drawMap(m) {
   if (cy) { cy.destroy(); cy = null; }
   if (typeof cytoscape === 'undefined') { document.getElementById('cy').innerHTML = '<p class="detail" style="padding:16px">המפה לא נטענה.</p>'; return; }
   try { cytoscape.use(cytoscapeFcose); } catch (e) {}
-  cy = cytoscape({ container: document.getElementById('cy'), elements: els, minZoom: 0.3, maxZoom: 2, wheelSensitivity: 0.25, boxSelectionEnabled: false, autoungrabify: true,
+  cy = cytoscape({ container: document.getElementById('cy'), elements: els, minZoom: 0.3, maxZoom: 2, wheelSensitivity: 0.25, boxSelectionEnabled: false,
     style: [
       { selector: 'node', style: { shape: 'round-rectangle', 'corner-radius': 17, width: 'data(w)', height: 34, label: 'data(name)', 'font-family': 'Assistant, Arial, sans-serif', 'font-size': 15, 'font-weight': 600, color: T.ink, 'text-valign': 'center', 'text-halign': 'center', 'background-color': '#FFFFFF', 'border-width': 1, 'border-color': T.text2 } },
       { selector: 'node[dir = "up"]', style: { 'background-color': T.plusTint, 'border-color': T.plus, 'border-width': 1.5 } },
@@ -145,10 +175,22 @@ function drawMap(m) {
       { selector: '.inloop', style: { 'underlay-color': T.loop, 'underlay-opacity': 0.35, 'underlay-padding': 6 } },
       { selector: 'node.inloop', style: { 'underlay-opacity': 0.45, 'underlay-padding': 4, 'underlay-shape': 'round-rectangle' } },
       { selector: 'edge.hot', style: { width: 5, 'z-index': 99 } },
+      { selector: 'node.sel', style: { 'background-color': T.ink, color: '#FFFFFF', 'border-color': T.ink } },
     ],
     layout: { name: typeof cytoscapeFcose !== 'undefined' ? 'fcose' : 'cose', quality: 'proof', randomize: true, animate: false, nodeDimensionsIncludeLabels: true, idealEdgeLength: 70, nodeRepulsion: 9000, packComponents: true, padding: 20 } });
   cy.fit(undefined, 20);
+  cy.on('tap', 'node', (e) => openPoiPanel(e.target.id()));
+  cy.on('tap', (e) => { if (e.target === cy) closePoiPanel(); });
 }
+function openPoiPanel(id) {
+  const m = DATA[cur], p = m.pois.find((x) => x.id === id); if (!p) return;
+  cy.nodes().removeClass('sel'); cy.getElementById(id).addClass('sel');
+  const el = document.getElementById('poiPanel'); el.classList.add('open');
+  el.innerHTML = `<strong style="color:var(--ink)"><bdi>${esc(p.name)}</bdi></strong>
+    <button class="act" data-draft-to="${esc(id)}">+ רעיון לסיבה</button><button class="act" data-draft-from="${esc(id)}">+ רעיון להשפעה</button>
+    <button class="act" data-open="${esc(id)}">פתיחה במפה הקבוצתית</button>`;
+}
+function closePoiPanel() { if (cy) cy.nodes().removeClass('sel'); const el = document.getElementById('poiPanel'); el.classList.remove('open'); el.innerHTML = ''; }
 
 function highlight(mode) {
   const r = DATA[cur].r;
@@ -189,19 +231,21 @@ function render(i) {
 
   // ---- breadth and depth ----
   const x = Math.min(r.systemicity / (GRID.s * 2), 0.97) * 100, y = Math.min(r.complexity / (GRID.c * 2), 0.95) * 100;
-  const cell = (n) => `<div class="${n === r.quadrant ? 'on' : ''}"><strong>${QUAD[n].t}</strong><span>${QUAD[n].d}</span></div>`;
+  const TAG = { 1: 'הכי קשה לנווט', 2: 'מלכודת ידע', 3: 'מלכודת ידע', 4: 'המטרה' };
+  const cell = (n) => `<div class="q${n}${n === r.quadrant ? ' on' : ''}"><span class="qtag">${TAG[n]}${n === r.quadrant ? ' · אתם כאן' : ''}</span><strong>${QUAD[n].t}</strong><span>${QUAD[n].d}</span></div>`;
   const almost = r.almostStars.map(name);
   const s1 = `<section aria-labelledby="h1s"><h2 id="h1s">כמה רחבה ועמוקה המפה?</h2>
     <div class="gridwrap" role="img" aria-label="המפה נמצאת ברבע: ${Q.t}. רוחב ${r.complexity}, עומק ${r.systemicity.toFixed(2)}.">
       <div class="axis-y">רוחב · נקודות עניין</div>
-      <div class="quad">${cell(3)}${cell(4)}${cell(1)}${cell(2)}<span class="dot" style="left:${x}%;bottom:${y}%"></span><span class="dotlabel" style="left:${x}%;bottom:${y}%">המפה: ${r.complexity} · ${r.systemicity.toFixed(2)}</span></div>
+      <div class="quad">${cell(3)}${cell(4)}${cell(1)}${cell(2)}<span class="dot" style="left:${x}%;bottom:${y}%"></span><span class="dotlabel" style="left:${x}%;bottom:${y}%;transform:translate(${x < 25 ? '-14px' : x > 75 ? 'calc(-100% + 14px)' : '-50%'},${y >= 50 ? '-16px' : 'calc(100% + 16px)'})">המפה: ${r.complexity} · ${r.systemicity.toFixed(2)}</span>${r.quadrant !== 4 ? '<svg id="toGoal" aria-hidden="true"></svg>' : ''}</div>
       <div class="axis-x">עומק · מערכתיות</div></div>
+    <div class="gridkey"><span><i style="background:light-dark(#DCEBE1,#1E3A2A)"></i>המטרה: רחבה ועמוקה</span><span><i style="background:light-dark(#F7EEDC,#3A3222)"></i>מלכודת ידע: נראה מספיק, ולא מספיק</span><span><i style="background:light-dark(#F6DDD5,#43261E)"></i>הכי קשה לנווט</span><span>החץ: הכיוון שאליו מתקדמים</span></div>
     <div class="nums"><p><span class="big">${r.complexity}</span><br><span class="detail">רוחב (מורכבות): נקודות עניין במפה</span></p>
       <p><span class="big">${r.systemicity.toFixed(2)}</span><br><span class="detail">עומק (מערכתיות): ${r.stars} מתוך ${r.complexity} עם כוכב זהב</span></p></div>
     <p>עומק נמדד לפי נקודות עניין שיש להן שתי סיבות או יותר. אלה הנקודות שהמפה מסבירה היטב. כאן ${pct}% מהנקודות כאלה.</p>
     <p class="detail">איך מחלקים את הרבעים: מ־${GRID.c} נקודות עניין ומעלה, המפה נחשבת רחבה. ממערכתיות של ${GRID.s.toFixed(2)} ומעלה, היא נחשבת עמוקה. לפי המחקר של השיטה, רוב התאוריות והמודלים נמוכים משני הערכים האלה.</p>
     ${almost.length ? `<h3>הדרך הקצרה לעומק</h3><p>לנקודות האלה יש כבר סיבה אחת. סיבה נוספת לכל אחת תיתן לה כוכב:</p>
-      <ul>${almost.slice(0, 5).map((n) => `<li><bdi>${esc(n)}</bdi></li>`).join('')}</ul>${almost.length > 5 ? `<p class="detail">ועוד ${almost.length - 5}.</p>` : ''}` : ''}
+      <ul>${r.almostStars.slice(0, 5).map((id) => `<li class="li"><bdi>${esc(name(id))}</bdi><button class="act" data-draft-to="${esc(id)}">+ סיבה נוספת</button></li>`).join('')}</ul>${almost.length > 5 ? `<p class="detail">ועוד ${almost.length - 5}.</p>` : ''}` : ''}
   </section>`;
 
   // ---- loops ----
@@ -212,13 +256,13 @@ function render(i) {
     else if (l.reading === 'both-ways') { what = 'היא יכולה להיות מעגל מיטיב, ויכולה להיות מעגל קסמים.'; how = `בכיוון אחד, כל אחת מהנקודות ${list(l.improves.concat(l.suffers).map((id) => qn(name(id))))} משתנה לכיוון הרצוי. בכיוון ההפוך, כולן משתנות לכיוון שלא רוצים.`; }
     else if (l.reading === 'trade-off') { what = 'יש בה פשרה מובנית: בכל כיוון, משהו משתנה לטובה ומשהו לרעה.'; how = `${list(l.improves.map((id) => qn(name(id))))} מול ${list(l.suffers.map((id) => qn(name(id))))}.`; }
     else what = 'לנקודות בלולאה לא סומן כיוון רצוי, ולכן עוד אי אפשר לדעת אם היא מעגל מיטיב או מעגל קסמים.';
-    return `<div class="block"><div class="row"><h3>לולאה ${k + 1} · ${l.type === 'reinforcing' ? 'מעצימה' : 'מאזנת'} · ${l.ids.length} נקודות</h3>${showBtn('loop' + k)}</div>
+    return `<div class="block"><div class="row"><h3>לולאה ${k + 1} · ${l.type === 'reinforcing' ? 'מעצימה' : 'מאזנת'} · ${l.ids.length} נקודות</h3><span class="row" style="gap:6px">${showBtn('loop' + k)}<button class="act" data-draft-loop="${k}">+ רעיון לקשר</button></span></div>
       <p>${names.map((n) => `<bdi>${esc(n)}</bdi>`).join(', ')} וחוזר ל־<bdi>${esc(names[0])}</bdi>.</p><p>${what}</p>${how ? `<p>${how}</p>` : ''}</div>`;
   }).join('');
   const s2 = `<section aria-labelledby="h2s"><h2 id="h2s">${r.loops.length ? 'אילו לולאות יש במפה?' : 'עוד אין לולאות. איפה הן יכולות להיות?'}</h2>
     ${r.loops.length ? loops + `<p class="ask"><b>לחשוב:</b> ${r.loops.some((l) => l.type === 'reinforcing') ? 'איפה הייתם נכנסים ללולאה, כדי לחזק אותה או לעצור אותה?' : 'מה הלולאה הזו שומרת יציב בארגון? האם זה טוב?'}</p>`
       : `<p>לולאה נוצרת כששרשרת קשרים חוזרת לנקודה שממנה יצאה. היא הלב של המפה.</p>
-        ${r.loopHints.length ? `<p>כדאי לשאול על סוף השרשראות הארוכות במפה:</p><ul>${r.loopHints.map((h) => `<li>האם שינוי ב־${qn(name(h.from))} משפיע בחזרה על ${qn(name(h.to))}?</li>`).join('')}</ul>` : ''}`}
+        ${r.loopHints.length ? `<p>כדאי לשאול על סוף השרשראות הארוכות במפה:</p><ul>${r.loopHints.map((h) => `<li class="li"><span>האם שינוי ב־${qn(name(h.from))} משפיע בחזרה על ${qn(name(h.to))}?</span><button class="act" data-draft-from="${esc(h.from)}" data-to="${esc(h.to)}">+ שמירה כרעיון</button></li>`).join('')}</ul>` : ''}`}
   </section>`;
 
   // ---- leverage ----
@@ -226,7 +270,8 @@ function render(i) {
     <p class="detail">נקודות מינוף: הנקודות שמשפיעות על הכי הרבה נקודות אחרות, ישירות ודרך שרשרת של קשרים שהתקבלו.</p>
     ${r.leverage.length ? r.leverage.map((l) => `<div class="block"><h3 style="font-size:18px"><bdi>${esc(name(l.id))}</bdi></h3>
       <p>השפעה על ${count(l.reach, 'נקודת עניין', 'נקודות עניין', true)} בהמשך השרשרת${l.directed ? `, ${l.directed} מהן עם כיוון רצוי` : ''}:</p>
-      <p class="detail">${list(l.reached.map((id) => `<bdi>${esc(name(id))}</bdi>`))}</p></div>`).join('')
+      <p class="detail">${list(l.reached.map((id) => `<bdi>${esc(name(id))}</bdi>`))}</p>
+      <div class="row" style="justify-content:flex-start;gap:6px"><button class="act" data-open="${esc(l.id)}">פתיחה במפה הקבוצתית</button><button class="act" data-draft-from="${esc(l.id)}">+ רעיון להשפעה</button></div></div>`).join('')
       + '<p class="ask"><b>לחשוב:</b> אם הייתם היועצים, מה הייתם עושים כאן? מה הייתם מציעים למנהלים?</p>'
       : '<p>עוד אין שרשראות של קשרים שהתקבלו, ולכן עוד אין נקודות מינוף.</p>'}
   </section>`;
@@ -236,7 +281,8 @@ function render(i) {
     <p class="detail">ערפל וקשרים בהמתנה הם שאלות פתוחות, לא שאריות.</p>
     ${contested.length ? contested.map((c) => `<div class="block"><p class="tag">${c.status === 'fog' ? 'ערפל' : 'בהמתנה'}</p><p>${sentence(c)}</p>
       ${c.lastResult ? `<p class="detail">בהצבעה: השתכנעתי ${c.lastResult.yes} · לא השתכנעתי ${c.lastResult.no} · עוד לא הכרעתי ${c.lastResult.undecided}</p>` : ''}</div>`).join('')
-      + `<p class="ask"><b>לחשוב:</b> ${r.fog.length ? 'איזה מידע הייתם אוספים כדי להכריע? ממי?' : 'מה גרם לקבוצה לפקפק? מה היה משנה את התמונה?'}</p>`
+      + `<p class="ask"><b>לחשוב:</b> ${r.fog.length ? 'איזה מידע הייתם אוספים כדי להכריע? ממי?' : 'מה גרם לקבוצה לפקפק? מה היה משנה את התמונה?'}</p>
+      <div class="row" style="justify-content:flex-start"><p class="detail">הצבעה חוזרת על קשר עושים במפה הקבוצתית, בתור שלכם.</p><button class="act" data-open="">פתיחת המפה הקבוצתית</button></div>`
       : '<p>אין קשרים בערפל או בהמתנה. כל הקשרים במפה התקבלו.</p>'}
   </section>`;
 
@@ -256,7 +302,8 @@ function render(i) {
   const s6 = `<section aria-labelledby="h6s"><h2 id="h6s">מה נרצה יותר, ומה נרצה פחות?</h2>
     ${up.length || down.length ? `${up.length ? `<p><span class="up">נרצה יותר:</span> ${list(up.map((n) => `<bdi>${esc(n)}</bdi>`))}. אלה יעדים.</p>` : ''}
       ${down.length ? `<p><span class="down">נרצה פחות:</span> ${list(down.map((n) => `<bdi>${esc(n)}</bdi>`))}. אלה סיכונים.</p>` : ''}
-      ${r.blindSpots.length ? `<p>אין עדיין סיבה ידועה ל־${list(r.blindSpots.map((id) => qn(name(id))))}. לנקודות האלה אין עדיין מנוף.</p>` : '<p>לכל יעד וסיכון יש לפחות סיבה אחת במפה.</p>'}`
+      ${r.blindSpots.length ? `<p>אין עדיין סיבה ידועה ל־${list(r.blindSpots.map((id) => qn(name(id))))}. לנקודות האלה אין עדיין מנוף.</p>
+        <div class="row" style="justify-content:flex-start;gap:6px">${r.blindSpots.map((id) => `<button class="act" data-draft-to="${esc(id)}">+ סיבה ל״<bdi>${esc(name(id))}</bdi>״</button>`).join('')}</div>` : '<p>לכל יעד וסיכון יש לפחות סיבה אחת במפה.</p>'}`
       : '<p>עוד לא סומן כיוון רצוי לאף נקודה. סימון ״נרצה יותר״ או ״נרצה פחות״ יהפוך נקודות ליעדים ולסיכונים, ויראה אם הלולאות הן מעגל מיטיב או מעגל קסמים.</p>'}
   </section>`;
 
@@ -270,7 +317,78 @@ function render(i) {
   document.querySelectorAll('#tabs button').forEach((b, k) => b.setAttribute('aria-selected', k === i));
   drawMap(m);
   highlight(r.leverage.length ? 'lev' : 'all');
+  closePoiPanel();
+  drawArrow(x, y);
 }
+let arrowRO;
+function drawArrow(x, y) {
+  const svg = document.getElementById('toGoal'); if (arrowRO) arrowRO.disconnect(); if (!svg) return;
+  const quad = svg.parentElement;
+  const draw = () => { const W = quad.clientWidth, H = quad.clientHeight;
+    const x1 = x / 100 * W, y1 = H - y / 100 * H, x2 = W * 0.62, y2 = H * 0.38;
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+    const sx = x1 + ux * 16, sy = y1 + uy * 16, ex = x2 - ux * 18, ey = y2 - uy * 18, a = 10;
+    svg.innerHTML = `<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="#34646D" stroke-width="2.5" stroke-dasharray="7 5"/>
+      <path d="M${ex} ${ey} L${ex - a * ux + a * 0.6 * uy} ${ey - a * uy - a * 0.6 * ux} L${ex - a * ux - a * 0.6 * uy} ${ey - a * uy + a * 0.6 * ux}Z" fill="#34646D"/>`; };
+  arrowRO = new ResizeObserver(draw); arrowRO.observe(quad); draw();
+}
+
+// ---- acting on the report: open the group map, or save an idea to the Individual Zone ----
+let toastT;
+function toast(html) { const t = document.getElementById('toast'); t.innerHTML = html; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 6000); }
+function openGroupMap(id) {
+  const n = id ? DATA[cur].pois.find((p) => p.id === id)?.name : '';
+  toast(n ? `באפליקציה: נפתחת המפה הקבוצתית, ממוקדת ב־״<bdi>${esc(n)}</bdi>״.` : 'באפליקציה: נפתחת המפה הקבוצתית.');
+}
+function openDraft({ from = '', to = '', suggest = [] }) {
+  const m = DATA[cur], back = document.activeElement;
+  const byName = [...m.pois].sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  const sug = new Set(suggest);
+  const opts = (sel) => `<option value="">בחירה…</option>` + (sug.size ? `<optgroup label="מהלולאה">${byName.filter((p) => sug.has(p.id)).map((p) => `<option value="${esc(p.id)}"${p.id === sel ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup><optgroup label="כל המפה">` : '')
+    + byName.filter((p) => !sug.has(p.id)).map((p) => `<option value="${esc(p.id)}"${p.id === sel ? ' selected' : ''}>${esc(p.name)}</option>`).join('') + (sug.size ? '</optgroup>' : '');
+  const box = document.getElementById('dlg');
+  box.innerHTML = `<div class="overlay"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-h">
+    <h2 id="dlg-h">רעיון לקשר סיבתי</h2>
+    <p class="detail">הרעיון נשמר באזור האישי שלך. אפשר להוסיף אותו למפה בתור שלך.</p>
+    <label class="field">מה משפיע?<select id="d-from">${opts(from)}</select></label>
+    <div class="field" role="group" aria-labelledby="d-how-l"><span id="d-how-l">איך?</span><div class="seg"><button type="button" data-sign="+" aria-pressed="false">מגביר</button><button type="button" data-sign="-" aria-pressed="false">מחליש</button></div></div>
+    <label class="field">על מה?<select id="d-to">${opts(to)}</select></label>
+    <p id="d-sent" aria-live="polite" style="font-weight:700;color:var(--ink)"></p>
+    <label class="field">למה? (משפט אחד)<input id="d-why" maxlength="140"></label>
+    <p class="err" id="d-err" role="alert"></p>
+    <div class="row" style="justify-content:flex-start"><button class="primary" id="d-save">שמירה באזור האישי</button><button class="quiet" id="d-cancel">ביטול</button></div>
+  </div></div>`;
+  let sign = '';
+  const $ = (id) => document.getElementById(id), nm = (id) => m.pois.find((p) => p.id === id)?.name || '';
+  const sentenceOf = () => { const f = $('d-from').value, t = $('d-to').value; if (!f || !t || !sign) return '';
+    return sign === '+' ? `כש־״<bdi>${esc(nm(f))}</bdi>״ עולה, ״<bdi>${esc(nm(t))}</bdi>״ עולה.` : `כש־״<bdi>${esc(nm(f))}</bdi>״ עולה, יש ירידה ב־״<bdi>${esc(nm(t))}</bdi>״.`; };
+  const upd = () => { $('d-sent').innerHTML = sentenceOf(); $('d-err').textContent = ''; };
+  box.querySelectorAll('[data-sign]').forEach((b) => b.addEventListener('click', () => { sign = b.dataset.sign; box.querySelectorAll('[data-sign]').forEach((x) => x.setAttribute('aria-pressed', x === b)); upd(); }));
+  $('d-from').addEventListener('change', upd); $('d-to').addEventListener('change', upd);
+  const close = () => { box.innerHTML = ''; document.removeEventListener('keydown', onKey); back && back.focus && back.focus(); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  $('d-cancel').addEventListener('click', close);
+  $('d-save').addEventListener('click', () => {
+    const f = $('d-from').value, t = $('d-to').value;
+    if (!f) return $('d-err').textContent = 'חסר: מה משפיע.';
+    if (!sign) return $('d-err').textContent = 'חסר: מגביר או מחליש.';
+    if (!t) return $('d-err').textContent = 'חסר: על מה.';
+    if (f === t) return $('d-err').textContent = 'קשר סיבתי מחבר שתי נקודות עניין שונות.';
+    if (m.causeways.some((c) => c.from === f && c.to === t)) return $('d-err').textContent = 'הקשר הזה כבר במפה.';
+    const sent = sentenceOf(); close();
+    toast(`נשמר באזור האישי: ${sent}<br><span style="opacity:.85">בדוגמה הזו שום דבר לא נשמר באמת.</span>`);
+  });
+  upd();
+  (from ? (to ? box.querySelector('[data-sign]') : $('d-to')) : $('d-from')).focus();
+}
+document.querySelector('main').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.hasAttribute('data-open')) openGroupMap(b.dataset.open);
+  else if (b.hasAttribute('data-draft-to')) openDraft({ to: b.dataset.draftTo });
+  else if (b.hasAttribute('data-draft-from')) openDraft({ from: b.dataset.draftFrom, to: b.dataset.to || '' });
+  else if (b.hasAttribute('data-draft-loop')) openDraft({ suggest: DATA[cur].r.loops[+b.dataset.draftLoop].ids });
+});
 
 document.getElementById('tabs').innerHTML = DATA.map((m, k) => `<button role="tab" id="t${k}">${esc(m.title)}</button>`).join('');
 document.querySelectorAll('#tabs button').forEach((b, k) => {
