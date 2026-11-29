@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { collection, deleteDoc, deleteField, doc, getDocs, onSnapshot, runTransaction, setDoc, Timestamp, updateDoc, increment, writeBatch } from 'firebase/firestore';
 import { db, INSTRUCTOR_EMAIL } from '../firebase';
 import { coursePath, useSession } from '../session';
@@ -8,6 +8,19 @@ import { GROUP_SIZE, type Group, type GroupPlay, type Member } from '../types';
 
 const DEFAULT_TOPIC = 'השלכות הבינה המלאכותית על תקשורת בארגונים';
 const PLAY_LABEL: Record<GroupPlay, string> = { open: 'פתוחה', paused: 'מושהית', closed: 'סגורה' };
+const PLAY_TONE: Record<GroupPlay, Tone> = { open: 'on', paused: 'wait', closed: 'off' };
+type Tone = 'on' | 'off' | 'wait';
+// Status at a glance: green = open or shown, red = closed or hidden, amber = paused. The word is always there too.
+const TONES: Record<Tone, { bg: string; fg: string; border: string }> = {
+  on: { bg: 'var(--plus-tint)', fg: 'var(--plus)', border: 'var(--plus)' },
+  off: { bg: 'var(--minus-tint)', fg: 'var(--alert)', border: 'var(--minus)' },
+  wait: { bg: 'var(--sand)', fg: '#7A5200', border: '#B88A2E' },
+};
+function Status({ tone, children }: { tone: Tone; children: ReactNode }) {
+  const t = TONES[tone];
+  return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 12px', borderRadius: 999, background: t.bg, color: t.fg, border: `1.5px solid ${t.border}`, fontSize: '0.8em', fontWeight: 700, verticalAlign: 'middle', marginInlineStart: 6 }}>
+    <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: t.fg }} />{children}</span>;
+}
 
 /** I1 · הגדרת הקורס + קבוצות ומשתתפים + שליטה בבניית המפה */
 export function Admin() {
@@ -129,7 +142,7 @@ export function Admin() {
         </section>
 
         <section className="card">
-          <h2>עבודה בקבוצות: {course.workOpen === false ? 'סגורה' : 'פתוחה'}</h2>
+          <h2>עבודה בקבוצות: <Status tone={course.workOpen === false ? 'off' : 'on'}>{course.workOpen === false ? 'סגורה' : 'פתוחה'}</Status></h2>
           <p className="muted">כשהיא סגורה, סטודנטים רק נכנסים ובוחרים קבוצה. שם הקבוצה, שאלת החקר והאזור האישי נעולים עד שפותחים כאן.</p>
           <div className="row">
             {course.workOpen === false
@@ -139,7 +152,7 @@ export function Admin() {
         </section>
 
         <section className="card">
-          <h2>ניקוד הקבוצות: {course.scoreOn ? 'מוצג לסטודנטים' : 'מוסתר'}</h2>
+          <h2>ניקוד הקבוצות: <Status tone={course.scoreOn ? 'on' : 'off'}>{course.scoreOn ? 'מוצג לסטודנטים' : 'מוסתר'}</Status></h2>
           <p className="muted">ניקוד לכל קבוצה, לפי המפה: נקודות עניין, דרכים למדוד, קשרים שהתקבלו, ראיות חיצוניות, כוכבי זהב וסרטים כחולים. את הניקוד של כל הקבוצות רואים תמיד כאן ובתצוגה החיה.</p>
           <div className="row">
             {course.scoreOn
@@ -147,7 +160,7 @@ export function Admin() {
               : <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { scoreOn: true })}>הצגה לסטודנטים</button>}
           </div>
           {course.scoreOn && <>
-            <h3 style={{ marginTop: 6 }}>טבלת הניקוד: {course.leaderboardOn ? 'פתוחה לסטודנטים' : 'סגורה'}</h3>
+            <h3 style={{ marginTop: 6 }}>טבלת הניקוד: <Status tone={course.leaderboardOn ? 'on' : 'off'}>{course.leaderboardOn ? 'פתוחה לסטודנטים' : 'סגורה'}</Status></h3>
             <p className="muted">כשהיא פתוחה, סטודנטים יכולים לפתוח טבלה עם הניקוד של כל הקבוצות.</p>
             <div className="row">
               {course.leaderboardOn
@@ -158,7 +171,7 @@ export function Admin() {
         </section>
 
         <section className="card">
-          <h2>בניית המפה הקבוצתית: {PLAY_LABEL[course.groupPlay]}</h2>
+          <h2>בניית המפה הקבוצתית: <Status tone={PLAY_TONE[course.groupPlay]}>{PLAY_LABEL[course.groupPlay]}</Status></h2>
           <div className="row">
             {course.groupPlay !== 'open' && <button className="btn" onClick={() => setPlay('open')}>פתיחה</button>}
             {course.groupPlay === 'open' && <button className="btn secondary" onClick={() => setPlay('paused')}>השהיה</button>}
