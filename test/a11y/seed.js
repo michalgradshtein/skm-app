@@ -9,6 +9,9 @@ window.__seed = function () {
   docs[`${C}/groups/g2`] = { number: 2, name: '', memberCount: 0, isDemo: false, question: '', questionHistory: [] };
   const people = { u1: 'נוי לוי', u2: 'איתי ברק', u3: 'הדס נחום', u4: 'רון דהן' };
   for (const [id, name] of Object.entries(people)) docs[`${C}/members/${id}`] = { name, email: `${id}@test.example`, groupId: id === 'u4' ? null : 'g1', privacyAckAt: ts(now), removed: false };
+  for (const id of Object.keys(people)) docs[`${C}/private/${id}`] = { idNumber: '123456782' };
+  docs[`${C}/groups/g1`].roster = { u1: 'נוי לוי', u2: 'איתי ברק', u3: 'הדס נחום' };
+  docs[`${C}/groups/g1`].smallApproved = true;
   const pois = [['p1', 'עומס קוגניטיבי', 'down', 0, 0], ['p2', 'שימוש בבינה בכתיבה', null, 220, -90], ['p3', 'אמון בצוות', 'up', 220, 120], ['p4', 'תחושת אותנטיות', 'up', 440, 0], ['p5', 'מהירות התגובה', null, -220, 120]];
   for (const [id, name, dir, x, y] of pois) docs[`${C}/groups/g1/pois/${id}`] = { name, explanation: `הסבר על ${name}`, tags: ['תקשורת וקשרים'], measure: '', desiredDirection: dir, ownerUid: 'u1', ownerName: 'נוי לוי', zonePoiId: 'z_' + id, x, y, createdAt: ts(now) };
   const T = (o) => ({ yes: 0, no: 0, undecided: 0, personal: 0, external: 0, voters: 2, ...o });
