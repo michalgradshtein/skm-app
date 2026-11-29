@@ -155,7 +155,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
   useImperativeHandle(ref, () => ({
     zoomIn: () => { const cy = cyRef.current!; cy.zoom({ level: cy.zoom() * 1.25, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }); },
     zoomOut: () => { const cy = cyRef.current!; cy.zoom({ level: cy.zoom() / 1.25, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }); },
-    fit: () => cyRef.current!.fit(undefined, 40),
+    fit: () => { const cy = cyRef.current; if (!cy) return; cy.resize(); cy.fit(undefined, 40); },
     focusOn: (ids: string[]) => {
       const cy = cyRef.current!;
       const els = cy.collection(ids.map((id) => cy.getElementById(id)).filter((x) => x.nonempty()) as unknown as cytoscape.CollectionArgument);

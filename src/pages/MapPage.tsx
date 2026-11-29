@@ -127,6 +127,8 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   // focus the map on the proposal
   useEffect(() => { if (inFocus && proposal) { setFull(false); canvas.current?.focusOn([proposal.from, proposal.to]); } }, [inFocus ? proposal?.id : null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (st?.discussion) setFull(false); }, [st?.discussion?.key]);
+  // the map is drawn anew when entering or leaving full screen: show all of it
+  useEffect(() => { const t = setTimeout(() => canvas.current?.fit(), 120); return () => clearTimeout(t); }, [full]);
   useEffect(() => { if (!isMyTurn && (panel.kind === 'addPoi' || panel.kind === 'addCause' || panel.kind === 'newCause' || panel.kind === 'revote')) setPanel({ kind: 'turn' }); }, [isMyTurn]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (st?.relayout && st.relayout.byUid !== uid) { setNotice('המפה סודרה מחדש.'); setTimeout(() => canvas.current?.fit(), 400); } }, [st?.relayout?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -564,7 +566,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><strong style={{ color: 'var(--text-2)' }}>שאלת החקר:</strong> {group?.question}</span>
           <button className="btn quiet" autoFocus onClick={() => setFull(false)}>יציאה ממסך מלא</button>
         </div>
-        <div style={{ position: 'relative', flex: 1 }}>
+        <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {mapArea}
           <div style={{ position: 'absolute', right: 14, top: 14, width: 230, boxShadow: 'var(--shadow-float)', borderRadius: 8 }}>{turnCard}</div>
           <div style={{ position: 'absolute', left: 14, top: 14 }} className="row">
