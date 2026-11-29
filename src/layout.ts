@@ -7,9 +7,9 @@ export interface LNode { id: string; name: string; x: number; y: number; tag?: s
 export interface LEdge { id: string; from: string; to: string }
 
 // Box sizes as drawn on the map (font 13px, 9px padding, 28px high).
-const textW = (name: string) => Math.max(40, name.length * 7.4);
-const boxW = (name: string) => textW(name) + 24; // matches the frame on the map (text + 12px each side)
-const BOX_H = 30;
+const textW = (name: string) => Math.max(40, name.length * 8.6);
+const boxW = (name: string) => textW(name) + 26 + 22; // the frame on the map (text + 13px each side), with room for a star
+const BOX_H = 34;
 const GAP = 36;        // minimum free space between two POIs
 const EDGE_LEN = 200;  // ideal centre-to-centre length of a causeway: room for the arrow and the +/− badge
 const MIN_FREE = 70;   // a causeway needs at least this much visible line between its two POIs

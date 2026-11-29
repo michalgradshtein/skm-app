@@ -33,35 +33,39 @@ let measureCtx: CanvasRenderingContext2D | null = null;
 export function boxWidth(name: string) {
   if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
   if (!measureCtx) return Math.max(60, name.length * 7.4 + 24);
-  measureCtx.font = '600 13px Assistant, Arial, sans-serif';
-  return Math.max(56, Math.ceil(measureCtx.measureText(name).width) + 24);
+  measureCtx.font = '600 15px Assistant, Arial, sans-serif';
+  return Math.max(60, Math.ceil(measureCtx.measureText(name).width) + 26);
 }
+
+/** w = frame width; ws = width with a star inside; sx = where the star sits (right end, before the name) */
+function sizes(name: string) { const w = boxWidth(name); return { w, ws: w + 22, sx: w + 22 - 30 }; }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const style: any[] = [
   { selector: 'node', style: {
-    shape: 'round-rectangle', 'corner-radius': 14, width: 'data(w)', height: 30, 'text-max-width': '1000px',
-    label: 'data(name)', 'font-family': 'Assistant, Arial, sans-serif', 'font-size': 13, 'font-weight': 600, color: T.ink,
+    shape: 'round-rectangle', 'corner-radius': 17, width: 'data(w)', height: 34, 'text-max-width': '1000px',
+    label: 'data(name)', 'font-family': 'Assistant, Arial, sans-serif', 'font-size': 15, 'font-weight': 600, color: T.ink,
     'text-valign': 'center', 'text-halign': 'center', 'background-color': T.surface, 'border-width': 1, 'border-color': T.text2,
     'text-wrap': 'none', 'transition-property': 'opacity', 'transition-duration': 150,
   } },
   { selector: 'node[dir = "up"]', style: { 'background-color': T.plusTint, 'border-color': T.plus, 'border-width': 1.5 } },
   { selector: 'node[dir = "down"]', style: { 'background-color': T.minusTint, 'border-color': T.minus, 'border-width': 1.5 } },
+  // the star sits inside the frame, before the name (right side in Hebrew), away from incoming arrows
   { selector: 'node.star', style: {
-    'background-image': STAR, 'background-width': 24, 'background-height': 24, 'background-position-x': '-12px', 'background-position-y': '-14px',
-    'background-clip': 'none', 'bounds-expansion': 16, 'background-image-containment': 'over',
+    width: 'data(ws)', 'background-image': STAR, 'background-width': 18, 'background-height': 18,
+    'background-position-x': 'data(sx)', 'background-position-y': 8, 'text-margin-x': -11,
   } },
   { selector: 'node.selected', style: { 'background-color': T.ink, color: '#FFFFFF', 'border-color': T.ink } },
   { selector: 'edge', style: {
-    'curve-style': 'bezier', 'control-point-step-size': 30, width: 2, 'line-color': T.plus, 'target-arrow-color': T.plus,
-    'target-arrow-shape': 'triangle', 'arrow-scale': 1.1, label: 'data(badge)', 'font-size': 12, 'font-weight': 700,
+    'curve-style': 'bezier', 'control-point-step-size': 34, width: 2.5, 'line-color': T.plus, 'target-arrow-color': T.plus,
+    'target-arrow-shape': 'triangle', 'arrow-scale': 1.6, label: 'data(badge)', 'font-size': 14, 'font-weight': 700,
     color: T.plus, 'text-background-color': '#FFFFFF', 'text-background-opacity': 1, 'text-background-shape': 'roundrectangle',
-    'text-background-padding': '2px', 'text-border-width': 1.5, 'text-border-color': T.plus, 'text-border-opacity': 1,
+    'text-background-padding': '3px', 'text-border-width': 1.5, 'text-border-color': T.plus, 'text-border-opacity': 1,
   } },
   { selector: 'edge[sign = "-"]', style: {
     'line-color': T.minus, 'target-arrow-color': T.minus, color: '#FFFFFF', 'text-background-color': T.minus, 'text-border-color': T.minus,
   } },
-  { selector: 'edge[?thick]', style: { width: 4.5, 'arrow-scale': 0.65 } },
+  { selector: 'edge[?thick]', style: { width: 5, 'arrow-scale': 1.0 } },
   { selector: 'edge[status = "fog"]', style: { 'line-style': 'dashed', 'line-dash-pattern': [6, 4] } },
   // focus mode: a POI selected, or a proposal in focus
   { selector: '.faded', style: { opacity: 1 } },
@@ -73,11 +77,11 @@ const style: any[] = [
   } },
   { selector: 'node.seethrough', style: { opacity: 0.35 } },
   { selector: 'edge.proposed', style: {
-    'line-color': T.ink, 'target-arrow-color': T.ink, width: 4.5, 'arrow-scale': 0.65, 'z-index': 999, 'z-compound-depth': 'top',
-    color: '#FFFFFF', 'text-background-color': T.action, 'text-border-color': T.action, 'font-size': 12,
+    'line-color': T.ink, 'target-arrow-color': T.ink, width: 5, 'arrow-scale': 1.0, 'z-index': 999, 'z-compound-depth': 'top',
+    color: '#FFFFFF', 'text-background-color': T.action, 'text-border-color': T.action, 'font-size': 14,
   } },
-  { selector: '.inloop', style: { 'underlay-color': T.loop, 'underlay-opacity': 0.28, 'underlay-padding': 5 } },
-  { selector: 'node.inloop', style: { 'underlay-opacity': 0.45, 'underlay-padding': 3, 'underlay-shape': 'round-rectangle' } },
+  { selector: '.inloop', style: { 'underlay-color': T.loop, 'underlay-opacity': 0.4, 'underlay-padding': 6 } },
+  { selector: 'node.inloop', style: { 'underlay-opacity': 0.5, 'underlay-padding': 4, 'underlay-shape': 'round-rectangle' } },
 ];
 
 export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p, ref) {
@@ -94,7 +98,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
     });
     cyRef.current = cy;
     // the web font may arrive after the first drawing: re-measure the frames once it is ready
-    document.fonts?.ready.then(() => { if (!cy.destroyed()) cy.nodes().forEach((n) => { n.data('w', boxWidth(n.data('name'))); }); });
+    document.fonts?.ready.then(() => { if (!cy.destroyed()) cy.nodes().forEach((n) => { n.data(sizes(n.data('name'))); }); });
     cy.on('tap', 'node', (e) => props.current.onSelectPoi(e.target.id()));
     cy.on('tap', 'edge', (e) => props.current.onSelectEdge(e.target.id()));
     cy.on('tap', (e) => { if (e.target === cy) props.current.onSelectPoi(null); });
@@ -116,9 +120,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
       cy.nodes().forEach((n) => { if (!ids.has(n.id())) n.remove(); });
       for (const poi of p.pois) {
         const n = cy.getElementById(poi.id);
-        if (n.empty()) cy.add({ group: 'nodes', data: { id: poi.id, name: poi.name, dir: poi.dir || '', w: boxWidth(poi.name) }, position: { x: poi.x, y: poi.y } });
+        if (n.empty()) cy.add({ group: 'nodes', data: { id: poi.id, name: poi.name, dir: poi.dir || '', ...sizes(poi.name) }, position: { x: poi.x, y: poi.y } });
         else {
-          n.data({ name: poi.name, dir: poi.dir || '', w: boxWidth(poi.name) });
+          n.data({ name: poi.name, dir: poi.dir || '', ...sizes(poi.name) });
           if (dragging.current !== poi.id) moves.push({ n, to: { x: poi.x, y: poi.y } });
         }
       }

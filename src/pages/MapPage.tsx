@@ -460,8 +460,8 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   };
 
   const turnCard = (
-    <section aria-label="התור" style={{ border: isMyTurn ? '2px solid var(--action)' : '1.5px solid var(--purple-border)', borderRadius: 8,
-      background: isMyTurn ? 'var(--mint)' : 'var(--lilac)', padding: inFocus ? '6px 10px' : 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <section aria-label="התור" style={{ border: isMyTurn ? '2px solid var(--action)' : '1.5px solid var(--ink)', borderRadius: 8,
+      background: isMyTurn ? 'var(--mint)' : 'var(--sand)', padding: inFocus ? '6px 10px' : 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
       <span style={{ fontSize: inFocus ? 15 : 19, fontWeight: 700, color: 'var(--ink)' }}>{turnTitle}</span>
       {sessionOk && !currentOnline && !isMyTurn && st!.currentUid && <span className="error small">אין חיבור</span>}
       {!inFocus && sessionOk && nextNames.length > 0 && <span className="small" style={{ color: 'var(--text-2)' }}>התור הבא: {nextNames[0]}{nextNames[1] ? ` · ואז: ${nextNames[1]}` : ''}</span>}
@@ -611,9 +611,11 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
               <section className="card" style={{ gap: 6, fontSize: 13 }} aria-label="לולאות במפה">
                 <strong>לולאות במפה ({loops.length}) <button className="link-btn" onClick={() => setHelp('loop')} aria-label="מה זו לולאה?">?</button></strong>
                 {loops.map((l, i) => (
-                  <button key={i} className="btn quiet" style={{ justifyContent: 'flex-start', minHeight: 36, ...(mapLoop === i ? { borderColor: 'var(--loop)', borderWidth: 2 } : {}) }}
+                  <button key={i} className="btn quiet" aria-label={`לולאה ${i + 1} · ${loopTypeHe(l.type)} · ${l.ids.length} נקודות`}
+                    style={{ justifyContent: 'flex-start', textAlign: 'right', whiteSpace: 'nowrap', minHeight: 36, padding: '0 10px', borderInlineStart: '4px solid var(--loop)',
+                      ...(mapLoop === i ? { background: 'rgba(44,93,133,.12)', borderColor: 'var(--loop)', borderInlineStartWidth: 4 } : {}) }}
                     aria-pressed={mapLoop === i} onClick={() => { setSelectedPoi(null); setLoopShown(null); setMapLoop(mapLoop === i ? null : i); }}>
-                    לולאה {i + 1} · {loopTypeHe(l.type)} · {l.ids.length} נקודות
+                    <span aria-hidden="true" style={{ color: 'var(--loop)', fontWeight: 700 }}>↻</span> {i + 1} · {loopTypeHe(l.type)} · {l.ids.length} נקודות
                   </button>
                 ))}
               </section>
