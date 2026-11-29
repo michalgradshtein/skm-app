@@ -104,21 +104,22 @@ export function Zones() {
   const [q, setQ] = useState('');
   const [who, setWho] = useState<Member | null>(null);
   const [pois, setPois] = useState<ZonePoi[]>([]);
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const [saved, setSaved] = useState(false);
+  // drafts: only the notes you are writing now; everything else shows the saved note
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [sentId, setSentId] = useState<string | null>(null);
   useEffect(() => {
     if (!who) return;
-    return onSnapshot(collection(db, coursePath, 'zones', who.id, 'pois'), (s) => {
-      const list = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ZonePoi, 'id'>) }));
-      setPois(list);
-      setNotes(Object.fromEntries(list.map((p) => [p.id, p.instructorNote || ''])));
-    });
+    setDrafts({});
+    return onSnapshot(collection(db, coursePath, 'zones', who.id, 'pois'), (s) =>
+      setPois(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ZonePoi, 'id'>) }))));
   }, [who?.id]);
-  const save = async () => {
+  const valueOf = (p: ZonePoi) => drafts[p.id] ?? (p.instructorNote || '');
+  const dirty = (p: ZonePoi) => drafts[p.id] !== undefined && drafts[p.id].trim() !== (p.instructorNote || '');
+  const send = async (p: ZonePoi) => {
     if (!who) return;
-    await Promise.all(pois.filter((p) => (p.instructorNote || '') !== (notes[p.id] || ''))
-      .map((p) => updateDoc(doc(db, coursePath, 'zones', who.id, 'pois', p.id), { instructorNote: notes[p.id] || '', noteAt: serverTimestamp() })));
-    setSaved(true); setTimeout(() => setSaved(false), 2000);
+    await updateDoc(doc(db, coursePath, 'zones', who.id, 'pois', p.id), { instructorNote: valueOf(p).trim(), noteAt: serverTimestamp() });
+    setDrafts((d) => { const n = { ...d }; delete n[p.id]; return n; });
+    setSentId(p.id); setTimeout(() => setSentId((x) => (x === p.id ? null : x)), 2500);
   };
   const shown = members.filter((m) => !q || m.name.includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'he'));
   return (
@@ -145,10 +146,15 @@ export function Zones() {
                   <strong style={{ color: 'var(--ink)' }}>{p.name}</strong>
                   {p.explanation && <span className="muted">{p.explanation}</span>}
                   <span className="small">{p.tags?.join(' · ')}{p.measure ? ` · איך מודדים: ${p.measure}` : ''}</span>
-                  <label className="field" style={{ fontSize: 13 }}>הערה שלך<textarea dir="auto" rows={2} value={notes[p.id] || ''} onChange={(e) => setNotes({ ...notes, [p.id]: e.target.value })} /></label>
+                  <label className="field" style={{ fontSize: 13 }}>הערה שלך<textarea dir="auto" rows={2} value={valueOf(p)} onChange={(e) => setDrafts({ ...drafts, [p.id]: e.target.value })} /></label>
+                  <div className="row">
+                    <button className="btn" disabled={!dirty(p)} onClick={() => send(p)}>{p.instructorNote && !valueOf(p).trim() ? 'מחיקת ההערה' : 'שליחת ההערה'}</button>
+                    {sentId === p.id ? <span className="status-line" role="status"><span className="dot" />נשלחה</span>
+                      : !dirty(p) && p.instructorNote ? <span className="muted small">{p.noteSeenAt && p.noteAt && p.noteSeenAt.toMillis() >= p.noteAt.toMillis() ? 'נקראה' : 'נשלחה, עוד לא נקראה'}</span>
+                      : dirty(p) ? <span className="muted small">לא נשלחה עדיין</span> : null}
+                  </div>
                 </div>
               ))}
-              {pois.length > 0 && <div className="row"><button className="btn" onClick={save}>שמירת ההערות</button>{saved && <span className="status-line" role="status"><span className="dot" />נשמר</span>}</div>}
               <p className="muted small">הסטודנטים רואים את ההערה באזור האישי, ומחליטים אם לשנות.</p>
             </>}
           </div>
