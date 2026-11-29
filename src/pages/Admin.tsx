@@ -127,6 +127,7 @@ export function Admin() {
   const inGroup = students.filter((m) => m.groupId).length;
   const total = course?.expectedStudents || 0;
   const pct = total ? Math.min(100, Math.round(students.length / total * 100)) : 0;
+  const share = (n: number) => { const base = total || students.length; return base ? Math.min(100, Math.round(n / base * 100)) : 0; };
   // a request counts only while the group is still under the minimum (it may have grown since)
   const pending = real.filter((g) => g.smallRequest && !g.smallApproved && (g.memberCount || 0) < GROUP_SIZE.min);
   const goToRequest = () => {
@@ -152,7 +153,7 @@ export function Admin() {
               <div style={{ width: `${pct}%`, height: '100%', background: 'var(--plus)' }} />
             </div>
           </> : <p><strong style={{ fontSize: 32, color: 'var(--ink)' }}>{students.length}</strong> <span style={{ fontSize: 18 }}>סטודנטים נכנסו</span></p>}
-          <p className="muted">עם מספר תעודת זהות: {withId} · בקבוצה: {inGroup}. בלי קבוצות מוסתרות (בודקים).</p>
+          <p className="muted">עם מספר תעודת זהות: {withId} ({share(withId)}%) · בקבוצה: {inGroup} ({share(inGroup)}%). {total ? 'האחוזים מתוך כל הסטודנטים בקורס.' : 'האחוזים מתוך מי שנכנסו.'} בלי קבוצות מוסתרות (בודקים).</p>
           {editTotal && (
             <div className="row">
               <label className="field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>מספר הסטודנטים בקורס
