@@ -11,6 +11,8 @@ export interface Course {
   groupPlay: GroupPlay;
   playSessionId: number;
   demoGroupId?: string;
+  /** false = students can only sign in and choose a group. Missing = open. */
+  workOpen?: boolean;
 }
 
 export interface Member {

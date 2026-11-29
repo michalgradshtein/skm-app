@@ -10,7 +10,7 @@ import { MapPage } from './pages/MapPage';
 import { InstructorMap, Live, Zones } from './pages/Instructor';
 
 function Gate() {
-  const { ready, user, member, course, isInstructor, expired } = useSession();
+  const { ready, user, member, course, isInstructor, expired, workOpen } = useSession();
   if (!ready) return <Loading />;
   if (!user) return <SignIn />;
   if (isInstructor) {
@@ -42,9 +42,11 @@ function Gate() {
   return (
     <Routes>
       <Route path="/group" element={<GroupHome />} />
-      <Route path="/me" element={<MyZone />} />
-      <Route path="/me/poi/:id" element={<PoiEdit />} />
-      <Route path="/me/causeway/:id" element={<CausewayEdit />} />
+      {workOpen && <>
+        <Route path="/me" element={<MyZone />} />
+        <Route path="/me/poi/:id" element={<PoiEdit />} />
+        <Route path="/me/causeway/:id" element={<CausewayEdit />} />
+      </>}
       <Route path="/map" element={<MapPage />} />
       <Route path="/demo" element={<MapPage demo />} />
       <Route path="*" element={<Navigate to="/group" replace />} />

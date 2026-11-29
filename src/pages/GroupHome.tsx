@@ -9,7 +9,7 @@ import type { Member, ZonePoi } from '../types';
 
 /** S3 · דף הקבוצה */
 export function GroupHome() {
-  const { group, user, course } = useSession();
+  const { group, user, course, workOpen } = useSession();
   const [members, setMembers] = useState<Member[]>([]);
   const [pois, setPois] = useState<ZonePoi[]>([]);
   const [editName, setEditName] = useState(false);
@@ -52,8 +52,9 @@ export function GroupHome() {
       <main className="page">
         <div className="row">
           <h1 style={{ fontSize: 32 }}>{groupTitle(group)}</h1>
-          <button className="btn quiet" onClick={() => { setDraft(group.name || ''); setEditName(true); }}>עריכת השם</button>
+          {workOpen && <button className="btn quiet" onClick={() => { setDraft(group.name || ''); setEditName(true); }}>עריכת השם</button>}
         </div>
+        {!workOpen && <p className="voice">שם הקבוצה, שאלת החקר והאזור האישי ייפתחו במפגש. בינתיים אפשר לראות מי בקבוצה.</p>}
 
         <section className="card" aria-labelledby="q-label" style={{ padding: '24px 26px', gap: 12 }}>
           <span id="q-label" className="label">שאלת החקר שלנו</span>
@@ -62,12 +63,12 @@ export function GroupHome() {
           ) : (
             <p>עוד אין שאלת חקר. כדאי לנסח אותה יחד, בתוך הנושא של הקורס.</p>
           )}
-          <div className="row">
+          {workOpen && <div className="row">
             <button className={group.question ? 'btn quiet' : 'btn'} onClick={() => { setDraft(group.question || ''); setEditQ(true); }}>
               {group.question ? 'עריכה' : 'כתיבת שאלת החקר'}
             </button>
             {history.length > 0 && <button className="btn quiet" onClick={() => setShowHistory(true)}>גרסאות קודמות ({history.length})</button>}
-          </div>
+          </div>}
         </section>
 
         <div className="row">
@@ -85,13 +86,15 @@ export function GroupHome() {
             <article className={open ? 'card primary' : 'card'}>
               <h3>בניית המפה הקבוצתית</h3>
               <p>{open ? 'בניית המפה פתוחה.' : 'בניית המפה סגורה כרגע. היא נפתחת במפגש.'}</p>
-              {ready < 2 && <p className="muted">צריך לפחות 2 נקודות עניין לפני בניית המפה. יש לך {ready}.</p>}
+              {workOpen && ready < 2 && <p className="muted">צריך לפחות 2 נקודות עניין לפני בניית המפה. יש לך {ready}.</p>}
               <Link to="/map" className={open ? 'btn' : 'btn secondary'} style={{ marginTop: 'auto' }}>כניסה למפה</Link>
             </article>
             <article className="card">
               <h3>האזור האישי</h3>
-              <p>{ready} נקודות עניין {newNote && <> · <span className="badge-note">הערה חדשה מהמרצה</span></>}</p>
-              <Link to="/me" className="btn secondary" style={{ marginTop: 'auto' }}>לאזור האישי</Link>
+              {workOpen ? <>
+                <p>{ready} נקודות עניין {newNote && <> · <span className="badge-note">הערה חדשה מהמרצה</span></>}</p>
+                <Link to="/me" className="btn secondary" style={{ marginTop: 'auto' }}>לאזור האישי</Link>
+              </> : <p>האזור האישי ייפתח במפגש.</p>}
             </article>
             <article className="card dashed">
               <h3>דוח הניתוח</h3>

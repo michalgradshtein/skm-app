@@ -33,7 +33,7 @@ export function Admin() {
   const createCourse = async () => {
     await setDoc(doc(db, coursePath), {
       topic, expiresAt: Timestamp.fromDate(new Date(`${expiry}T23:59:00+02:00`)), instructorUid: user!.uid,
-      groupPlay: 'closed', playSessionId: 0,
+      groupPlay: 'closed', playSessionId: 0, workOpen: false,
     });
   };
 
@@ -109,6 +109,16 @@ export function Admin() {
             <button className="btn quiet" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? 'הועתק' : 'העתקה'}</button>
           </div>
           <p className="muted">שולחים לסטודנטים. הם נכנסים עם הג׳ימייל ובוחרים קבוצה.</p>
+        </section>
+
+        <section className="card">
+          <h2>עבודה בקבוצות: {course.workOpen === false ? 'סגורה' : 'פתוחה'}</h2>
+          <p className="muted">כשהיא סגורה, סטודנטים רק נכנסים ובוחרים קבוצה. שם הקבוצה, שאלת החקר והאזור האישי נעולים עד שפותחים כאן.</p>
+          <div className="row">
+            {course.workOpen === false
+              ? <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { workOpen: true })}>פתיחה</button>
+              : <button className="btn secondary" onClick={() => updateDoc(doc(db, coursePath), { workOpen: false })}>סגירה</button>}
+          </div>
         </section>
 
         <section className="card">

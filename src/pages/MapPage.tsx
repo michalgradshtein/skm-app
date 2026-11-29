@@ -608,14 +608,14 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 
 // ---------- small parts ----------
 function MapShell({ children, title, status, demo }: { children: React.ReactNode; title: string; status?: React.ReactNode; demo?: boolean }) {
-  const { isInstructor } = useSession();
+  const { isInstructor, workOpen } = useSession();
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <header className="topbar" style={{ height: 48, padding: '0 16px', gap: 14 }}>
         <Link to="/" className="brand" style={{ fontSize: 16, whiteSpace: 'nowrap' }}><Mark />מיפוי ידע אסטרטגי</Link>
         <nav className="nav" aria-label="ניווט" style={{ fontSize: 14, whiteSpace: 'nowrap' }}>
           {isInstructor ? <NavLink to="/admin">ניהול</NavLink> : <>
-            <NavLink to="/group">דף הקבוצה</NavLink><NavLink to="/me">האזור האישי</NavLink><NavLink to="/map">המפה</NavLink><span aria-disabled="true">הדוח</span>
+            <NavLink to="/group">דף הקבוצה</NavLink>{workOpen && <NavLink to="/me">האזור האישי</NavLink>}<NavLink to="/map">המפה</NavLink><span aria-disabled="true">הדוח</span>
           </>}
         </nav>
         <span style={{ flex: 1, minWidth: 0, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

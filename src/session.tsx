@@ -12,6 +12,8 @@ interface SessionValue {
   group: Group | null;
   isInstructor: boolean;
   expired: boolean;
+  /** students may edit the group and their Individual Zone */
+  workOpen: boolean;
   signInError: string;
   popupBlocked: boolean;
   signIn: () => Promise<void>;
@@ -108,11 +110,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await updateDoc(doc(db, coursePath, 'members', user.uid), { privacyAckAt: serverTimestamp() });
   };
 
+  const workOpen = course?.workOpen !== false;
   const expired = !!course?.expiresAt && course.expiresAt.toMillis() < Date.now();
   const ready = authReady && (!user || memberReady);
 
   return (
-    <Ctx.Provider value={{ ready, user, member, course, group, isInstructor, expired, signInError, popupBlocked, signIn, logOut, ackPrivacy }}>
+    <Ctx.Provider value={{ ready, user, member, course, group, isInstructor, expired, workOpen, signInError, popupBlocked, signIn, logOut, ackPrivacy }}>
       {children}
     </Ctx.Provider>
   );
