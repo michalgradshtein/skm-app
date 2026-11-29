@@ -19,6 +19,8 @@ export interface Course {
   leaderboardOn?: boolean;
   /** students can open their group's analysis report (Release 2). Missing = off */
   reportOn?: boolean;
+  /** how many students are in the course (set by the instructor), for "signed in: n of N" */
+  expectedStudents?: number;
 }
 
 /** An intervention idea at a leverage point, shared with the whole group (report, Release 2; changes ADR 14) */

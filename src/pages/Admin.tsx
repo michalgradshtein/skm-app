@@ -35,6 +35,8 @@ export function Admin() {
   const [deleting, setDeleting] = useState<Group | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [ids, setIds] = useState<Record<string, string>>({});
+  const [editTotal, setEditTotal] = useState(false);
+  const [totalDraft, setTotalDraft] = useState('');
 
   useEffect(() => {
     if (!course) return;
@@ -118,6 +120,13 @@ export function Admin() {
   }
 
   const real = groups.filter((g) => !g.isDemo);
+  // sign-in progress: students only (testers in hidden groups are left out)
+  const hiddenIds = new Set(groups.filter((g) => g.hidden).map((g) => g.id));
+  const students = members.filter((m) => !m.removed && !(m.groupId && hiddenIds.has(m.groupId)));
+  const withId = students.filter((m) => ids[m.id]).length;
+  const inGroup = students.filter((m) => m.groupId).length;
+  const total = course?.expectedStudents || 0;
+  const pct = total ? Math.min(100, Math.round(students.length / total * 100)) : 0;
   // a request counts only while the group is still under the minimum (it may have grown since)
   const pending = real.filter((g) => g.smallRequest && !g.smallApproved && (g.memberCount || 0) < GROUP_SIZE.min);
   const goToRequest = () => {
@@ -132,6 +141,28 @@ export function Admin() {
       <TopBar />
       <main className="page">
         <div className="row between"><h1>ניהול הקורס</h1><div className="row"><a className="btn secondary" href="/admin/live">תצוגה חיה</a><a className="btn quiet" href="/admin/zones">האזורים האישיים</a></div></div>
+        <section className="card" aria-labelledby="signin-h">
+          <div className="row between">
+            <h2 id="signin-h">מי נכנס</h2>
+            {!editTotal && <button className="link-btn" onClick={() => { setTotalDraft(total ? String(total) : ''); setEditTotal(true); }}>{total ? 'שינוי מספר הסטודנטים' : 'כמה סטודנטים יש בקורס?'}</button>}
+          </div>
+          {total ? <>
+            <p><strong style={{ fontSize: 32, color: 'var(--ink)' }}>{students.length}</strong> <span style={{ fontSize: 18 }}>מתוך {total} סטודנטים נכנסו ({pct}%)</span></p>
+            <div role="img" aria-label={`${pct}% נכנסו`} style={{ height: 12, borderRadius: 999, background: 'var(--cream)', boxShadow: 'inset 0 0 0 1px var(--divider)', overflow: 'hidden' }}>
+              <div style={{ width: `${pct}%`, height: '100%', background: 'var(--plus)' }} />
+            </div>
+          </> : <p><strong style={{ fontSize: 32, color: 'var(--ink)' }}>{students.length}</strong> <span style={{ fontSize: 18 }}>סטודנטים נכנסו</span></p>}
+          <p className="muted">עם מספר תעודת זהות: {withId} · בקבוצה: {inGroup}. בלי קבוצות מוסתרות (בודקים).</p>
+          {editTotal && (
+            <div className="row">
+              <label className="field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>מספר הסטודנטים בקורס
+                <input type="number" min={1} max={500} inputMode="numeric" value={totalDraft} onChange={(e) => setTotalDraft(e.target.value)} style={{ width: 100 }} /></label>
+              <button className="btn" onClick={async () => { const n = parseInt(totalDraft, 10); if (n > 0) await updateDoc(doc(db, coursePath), { expectedStudents: n }); setEditTotal(false); }}>שמירה</button>
+              <button className="btn quiet" onClick={() => setEditTotal(false)}>ביטול</button>
+            </div>
+          )}
+        </section>
+
         <section className="card">
           <h2>קישור הצטרפות</h2>
           <div className="row">
@@ -221,6 +252,7 @@ export function Admin() {
                   </span>
                 )}
                 <div className="row" style={{ marginTop: 'auto', gap: 14 }}>
+                  <a className="btn quiet" href={`/admin/report/${g.id}`}>הדוח</a>
                   <button className="link-btn" style={{ color: 'var(--text-2)' }} onClick={() => updateDoc(doc(db, coursePath, 'groups', g.id), { hidden: !g.hidden })}>{g.hidden ? 'הצגה לסטודנטים' : 'הסתרה מהסטודנטים'}</button>
                   <button className="link-btn" style={{ color: 'var(--text-2)' }} onClick={() => setDeleting(g)}>מחיקת הקבוצה</button>
                 </div>
