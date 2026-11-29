@@ -33,6 +33,12 @@ export function Admin() {
     return () => { a(); b(); c(); };
   }, [!!course]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // a group that asked to play small and has since reached the minimum: the request is no longer needed
+  useEffect(() => {
+    for (const g of groups) if (g.smallRequest && (g.memberCount || 0) >= GROUP_SIZE.min)
+      updateDoc(doc(db, coursePath, 'groups', g.id), { smallRequest: null }).catch(() => {});
+  }, [groups]);
+
   const createCourse = async () => {
     await setDoc(doc(db, coursePath), {
       topic, expiresAt: Timestamp.fromDate(new Date(`${expiry}T23:59:00+02:00`)), instructorUid: user!.uid,
@@ -99,6 +105,14 @@ export function Admin() {
   }
 
   const real = groups.filter((g) => !g.isDemo);
+  // a request counts only while the group is still under the minimum (it may have grown since)
+  const pending = real.filter((g) => g.smallRequest && !g.smallApproved && (g.memberCount || 0) < GROUP_SIZE.min);
+  const goToRequest = () => {
+    const card = pending[0] && document.getElementById(`group-card-${pending[0].id}`);
+    if (!card) return;
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.querySelector<HTMLElement>('[data-approve]')?.focus({ preventScroll: true });
+  };
 
   return (
     <>
@@ -153,11 +167,11 @@ export function Admin() {
         </section>
 
         <section className="card">
-          <div className="row between"><h2>קבוצות ({real.length}){real.some((g) => g.smallRequest && !g.smallApproved) && <span className="chip" style={{ marginInlineStart: 10, background: 'var(--lilac)', borderColor: 'var(--purple-border)', color: 'var(--purple)', fontSize: 13 }}>{real.filter((g) => g.smallRequest && !g.smallApproved).length} בקשות לאישור</span>}</h2><button className="btn secondary" onClick={addGroup}>+ קבוצה חדשה</button></div>
+          <div className="row between"><h2>קבוצות ({real.length}){pending.length > 0 && <button className="chip" onClick={goToRequest} style={{ marginInlineStart: 10, background: 'var(--lilac)', borderColor: 'var(--purple-border)', color: 'var(--purple)', fontSize: 13, fontWeight: 700 }}>{pending.length === 1 ? 'בקשה אחת לאישור' : `${pending.length} בקשות לאישור`}</button>}</h2><button className="btn secondary" onClick={addGroup}>+ קבוצה חדשה</button></div>
           <div className="grid3">
             {real.map((g) => (
-              <div key={g.id} className="card" style={{ boxShadow: '0 0 0 1px var(--divider)' }}>
-                <div className="row between"><h3>{groupTitle(g)}</h3>{g.hidden && <span className="chip" style={{ fontSize: 12 }}>מוסתרת מהסטודנטים</span>}</div>
+              <div key={g.id} id={`group-card-${g.id}`} className="card" style={{ boxShadow: '0 0 0 1px var(--divider)' }}>
+                <div className="row between"><h3>{groupTitle(g)}</h3>{g.hidden && <span className="chip" style={{ fontSize: 12, cursor: 'default' }}>מוסתרת מהסטודנטים</span>}</div>
                 <p className="muted">{g.memberCount} בקבוצה</p>
                 <ul style={{ margin: 0, paddingInlineStart: 18 }}>
                   {members.filter((m) => m.groupId === g.id && !m.removed).map((m) => <li key={m.id}>{m.name}</li>)}
@@ -168,12 +182,12 @@ export function Admin() {
                     ? <div className="voice small" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         <span>מבקשים לאשר קבוצה של {g.smallRequest.size}{g.smallRequest.byName ? ` (${g.smallRequest.byName})` : ''}.</span>
                         <span className="row" style={{ gap: 10 }}>
-                          <button className="btn" style={{ minHeight: 34 }} onClick={() => updateDoc(doc(db, coursePath, 'groups', g.id), { smallApproved: true, smallRequest: null })}>אישור</button>
+                          <button className="btn" data-approve style={{ minHeight: 34 }} onClick={() => updateDoc(doc(db, coursePath, 'groups', g.id), { smallApproved: true, smallRequest: null })}>אישור</button>
                           <button className="link-btn" onClick={() => updateDoc(doc(db, coursePath, 'groups', g.id), { smallRequest: null })}>דחייה</button>
                         </span>
                       </div>
                     : <span className="row" style={{ gap: 10 }}>
-                        <span className="chip" style={{ background: 'var(--minus-tint)', borderColor: 'var(--minus)', color: 'var(--ink)', fontSize: 12 }}>פחות מ־{GROUP_SIZE.min}: המפה סגורה</span>
+                        <span className="chip" style={{ background: 'var(--minus-tint)', borderColor: 'var(--minus)', color: 'var(--ink)', fontSize: 12, cursor: 'default' }}>פחות מ־{GROUP_SIZE.min}: המפה סגורה</span>
                         <button className="link-btn small" onClick={() => updateDoc(doc(db, coursePath, 'groups', g.id), { smallApproved: true, smallRequest: null })}>אישור בכל זאת</button>
                       </span>
                 )}
