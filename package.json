@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:logic": "node --experimental-strip-types --no-warnings test/logic.test.ts"
   },
   "dependencies": {
     "cytoscape": "^3.35.0",
