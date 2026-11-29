@@ -449,9 +449,9 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
       {!sessionOk && <span className="small">כשבניית המפה תיפתח, התור יתחיל ממי שנמצא.</span>}
       {isMyTurn && playOpen && st!.phase === 'turn' && !st!.actionDone && <>
         {!firstRoundDone && <span className="small">סבב ראשון: נקודת עניין אחת לכל מי שכאן.</span>}
-        <TurnBtn onClick={() => setPanel({ kind: 'addPoi' })} disabled={!connected}>+ נקודת עניין · {myReadyPois.length} מוכנות</TurnBtn>
-        <TurnBtn onClick={() => setPanel({ kind: 'addCause' })} disabled={!firstRoundDone || !connected || d.pois.length < 2}>{firstRoundDone ? `+ קשר סיבתי · ${readyDrafts.length} מוכן` : '+ קשר סיבתי · אחרי הסבב הראשון'}</TurnBtn>
-        <TurnBtn onClick={() => setPanel({ kind: 'revote' })} disabled={!firstRoundDone || revotable.length === 0 || !connected}>הצבעה חוזרת · {revotable.length} קשרים</TurnBtn>
+        <TurnBtn active={panel.kind === 'addPoi'} onClick={() => setPanel({ kind: 'addPoi' })} disabled={!connected}>+ נקודת עניין · {myReadyPois.length} מוכנות</TurnBtn>
+        <TurnBtn active={panel.kind === 'addCause' || panel.kind === 'newCause'} onClick={() => setPanel({ kind: 'addCause' })} disabled={!firstRoundDone || !connected || d.pois.length < 2}>{firstRoundDone ? `+ קשר סיבתי · ${readyDrafts.length} מוכן` : '+ קשר סיבתי · אחרי הסבב הראשון'}</TurnBtn>
+        <TurnBtn active={panel.kind === 'revote'} onClick={() => setPanel({ kind: 'revote' })} disabled={!firstRoundDone || revotable.length === 0 || !connected}>הצבעה חוזרת · {revotable.length} קשרים</TurnBtn>
         <TurnBtn onClick={() => setConfirmEndEmpty(true)} quiet>סיימתי</TurnBtn>
       </>}
       {isMyTurn && playOpen && (st!.phase === 'result' || (st!.phase === 'turn' && st!.actionDone)) && <>
@@ -639,10 +639,11 @@ function MapShell({ children, title, status, demo }: { children: React.ReactNode
   );
 }
 
-function TurnBtn({ children, onClick, disabled, quiet }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; quiet?: boolean }) {
+function TurnBtn({ children, onClick, disabled, quiet, active }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; quiet?: boolean; active?: boolean }) {
+  const on = active && !disabled;
   return (
-    <button onClick={onClick} disabled={disabled} style={{ minHeight: 44, width: '100%', padding: '0 10px', borderRadius: 4, textAlign: 'right', cursor: disabled ? 'default' : 'pointer',
-      border: disabled ? '1px solid var(--divider)' : '1.5px solid var(--action)', background: disabled ? 'var(--sand)' : 'var(--surface)', color: disabled ? 'var(--faded-text)' : 'var(--action)',
+    <button onClick={onClick} disabled={disabled} aria-pressed={active === undefined ? undefined : on} style={{ minHeight: 44, width: '100%', padding: '0 10px', borderRadius: 4, textAlign: 'right', cursor: disabled ? 'default' : 'pointer',
+      border: disabled ? '1px solid var(--divider)' : '1.5px solid var(--action)', background: disabled ? 'var(--sand)' : on ? 'var(--action)' : 'var(--surface)', color: disabled ? 'var(--faded-text)' : on ? '#FFFFFF' : 'var(--action)',
       fontWeight: quiet ? 400 : 700, fontSize: 14 }}>{children}</button>
   );
 }
