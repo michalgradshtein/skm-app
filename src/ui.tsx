@@ -1,0 +1,90 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { NavLink, Link } from 'react-router-dom';
+import { useSession } from './session';
+import type { Sign } from './types';
+
+export function Mark({ size = 24 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 18 L12 6 L19 18 Z" fill="none" stroke="#1D3E45" strokeWidth={size > 30 ? 0.9 : 1.2} />
+      <circle cx="12" cy="6" r="2.6" fill="#1D3E45" />
+      <circle cx="5" cy="18" r="2.6" fill="#1D3E45" />
+      <circle cx="19" cy="18" r="2.6" fill="#CAA16C" />
+    </svg>
+  );
+}
+
+export function initials(name: string) {
+  const parts = name.trim().split(/\s+/);
+  return parts.length > 1 ? `${parts[0][0]}״${parts[parts.length - 1][0]}` : (parts[0] || '?').slice(0, 2);
+}
+
+export function TopBar({ minimal = false }: { minimal?: boolean }) {
+  const { member, user, logOut, isInstructor, group } = useSession();
+  return (
+    <header className="topbar">
+      <Link to="/" className="brand"><Mark />מיפוי ידע אסטרטגי</Link>
+      {minimal ? (
+        <span className="muted">השלכות הבינה המלאכותית על תקשורת בארגונים</span>
+      ) : (
+        <nav className="nav" aria-label="ניווט">
+          {group && <NavLink to="/group">דף הקבוצה</NavLink>}
+          {group && <NavLink to="/me">האזור האישי</NavLink>}
+          {group && <NavLink to="/map">המפה</NavLink>}
+          {group && <span aria-disabled="true">הדוח</span>}
+          {isInstructor && <NavLink to="/admin">ניהול</NavLink>}
+        </nav>
+      )}
+      {user && !minimal && (
+        <button className="avatar" onClick={logOut} title="יציאה" aria-label={`${member?.name || ''} · יציאה`}>
+          {initials(member?.name || user.displayName || '')}
+        </button>
+      )}
+    </header>
+  );
+}
+
+/** "כש־X עולה, Y עולה." / "כש־X עולה, יש ירידה ב־Y." (copy deck, rule 5) */
+export function Sentence({ from, to, sign }: { from: string; to: string; sign: Sign }) {
+  return sign === '+'
+    ? <>כש־<bdi>{from}</bdi> עולה, <bdi>{to}</bdi> עולה.</>
+    : <>כש־<bdi>{from}</bdi> עולה, יש ירידה ב־<bdi>{to}</bdi>.</>;
+}
+export const sentenceText = (from: string, to: string, sign: Sign) =>
+  sign === '+' ? `כש־${from} עולה, ${to} עולה.` : `כש־${from} עולה, יש ירידה ב־${to}.`;
+
+export function SignBadge({ sign }: { sign: Sign }) {
+  const plus = sign === '+';
+  return (
+    <span aria-hidden="true" style={{
+      width: 18, height: 18, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: '0 0 18px',
+      fontSize: 13, fontWeight: 700, background: plus ? '#fff' : 'var(--minus)', color: plus ? 'var(--plus)' : '#fff',
+      border: plus ? '1.5px solid var(--plus)' : 0,
+    }}>{plus ? '+' : '−'}</span>
+  );
+}
+
+/** Modal dialog: focus moves in, Escape closes, focus returns (spec 9). */
+export function Dialog({ title, children, onClose, labelId = 'dlg-title' }: { title: ReactNode; children: ReactNode; onClose?: () => void; labelId?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const first = ref.current?.querySelector<HTMLElement>('button, a, input, textarea, select');
+    first?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && onClose) onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); prev?.focus(); };
+  }, [onClose]);
+  return (
+    <div className="overlay">
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={labelId} ref={ref}>
+        <h2 id={labelId}>{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Loading() {
+  return <div className="center-screen"><span className="muted" role="status">טוען…</span></div>;
+}

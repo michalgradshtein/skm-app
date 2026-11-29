@@ -1,0 +1,82 @@
+rules_version = '2';
+// SKM app, Release 1. Spec: claude/SKM_tech_spec_R1.md, section 6.
+// Replace INSTRUCTOR_EMAIL below with Michal's Google address (lower case).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isInstructor() {
+      return signedIn() && request.auth.token.email == 'INSTRUCTOR_EMAIL' && request.auth.token.email_verified == true;
+    }
+
+    match /courses/{c} {
+      function course() { return get(/databases/$(database)/documents/courses/$(c)).data; }
+      function me() { return get(/databases/$(database)/documents/courses/$(c)/members/$(request.auth.uid)).data; }
+      function active() { return request.time < course().expiresAt && me().removed == false; }
+      function myGroup() { return me().groupId; }
+      function inGroup(g) { return signedIn() && active() && myGroup() == g; }
+      function playOpen(g) {
+        return course().groupPlay == 'open' || get(/databases/$(database)/documents/courses/$(c)/groups/$(g)).data.isDemo == true;
+      }
+
+      allow read: if signedIn();
+      allow create, update: if isInstructor();
+
+      match /members/{uid} {
+        allow read: if isInstructor() || (signedIn() && request.auth.uid == uid)
+                    || (signedIn() && resource.data.groupId != null && resource.data.groupId == myGroup());
+        allow create: if signedIn() && request.auth.uid == uid
+                      && request.resource.data.groupId == null && request.resource.data.removed == false
+                      && request.resource.data.privacyAckAt == null;
+        // self: acknowledge privacy, refresh name, join a group once
+        allow update: if isInstructor() || (signedIn() && request.auth.uid == uid && active()
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['privacyAckAt', 'name', 'groupId'])
+                      && (request.resource.data.groupId == resource.data.groupId || resource.data.groupId == null));
+      }
+
+      match /groups/{g} {
+        allow read: if signedIn();
+        allow create, delete: if isInstructor();
+        allow update: if isInstructor()
+          || (inGroup(g) && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['name', 'question', 'questionHistory', 'questionUpdatedAt', 'firstRoundDone']))
+          // the joining student adds exactly one to the count, in the same transaction as their member update
+          || (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount'])
+              && request.resource.data.memberCount == resource.data.memberCount + 1
+              && getAfter(/databases/$(database)/documents/courses/$(c)/members/$(request.auth.uid)).data.groupId == g
+              && get(/databases/$(database)/documents/courses/$(c)/members/$(request.auth.uid)).data.groupId == null);
+
+        match /pois/{p} {
+          allow read: if isInstructor() || inGroup(g);
+          allow write: if isInstructor() || (inGroup(g) && playOpen(g));
+        }
+        match /causeways/{k} {
+          allow read: if isInstructor() || inGroup(g);
+          allow write: if isInstructor() || (inGroup(g) && playOpen(g));
+
+          // Secret ballot: only the voter reads or writes it. Not even the instructor.
+          match /votes/{uid} {
+            allow read: if signedIn() && request.auth.uid == uid;
+            allow create, update: if inGroup(g) && request.auth.uid == uid
+              && get(/databases/$(database)/documents/courses/$(c)/groups/$(g)/causeways/$(k)).data.status == 'voting';
+            // the proposer deletes the round's ballots when the result is computed
+            allow delete: if inGroup(g) && (request.auth.uid == uid
+              || get(/databases/$(database)/documents/courses/$(c)/groups/$(g)/causeways/$(k)).data.proposerUid == request.auth.uid);
+          }
+        }
+        match /play/{d} {
+          allow read: if isInstructor() || inGroup(g);
+          allow write: if isInstructor() || (inGroup(g) && playOpen(g));
+        }
+      }
+
+      // Individual Zone: the student and the instructor (instructor writes only notes)
+      match /zones/{uid}/{kind}/{id} {
+        allow read: if isInstructor() || (signedIn() && request.auth.uid == uid);
+        allow create, delete: if signedIn() && request.auth.uid == uid && active();
+        allow update: if (signedIn() && request.auth.uid == uid && active())
+          || (isInstructor() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['instructorNote', 'noteAt']));
+      }
+    }
+  }
+}

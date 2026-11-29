@@ -1,0 +1,166 @@
+import { useEffect, useState } from 'react';
+import { collection, doc, onSnapshot, runTransaction, setDoc, Timestamp, updateDoc, increment, writeBatch } from 'firebase/firestore';
+import { db } from '../firebase';
+import { coursePath, useSession } from '../session';
+import { Dialog, TopBar } from '../ui';
+import { groupTitle } from './Groups';
+import type { Group, GroupPlay, Member } from '../types';
+
+const DEFAULT_TOPIC = 'השלכות הבינה המלאכותית על תקשורת בארגונים';
+const PLAY_LABEL: Record<GroupPlay, string> = { open: 'פתוחה', paused: 'מושהית', closed: 'סגורה' };
+
+/** I1 · הגדרת הקורס + קבוצות ומשתתפים + שליטה בבניית המפה */
+export function Admin() {
+  const { course, user } = useSession();
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [topic, setTopic] = useState(DEFAULT_TOPIC);
+  const [expiry, setExpiry] = useState('2027-01-10');
+  const [copied, setCopied] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [moving, setMoving] = useState<Member | null>(null);
+
+  useEffect(() => {
+    if (!course) return;
+    const a = onSnapshot(collection(db, coursePath, 'groups'), (s) =>
+      setGroups(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Group, 'id'>) })).sort((x, y) => x.number - y.number)));
+    const b = onSnapshot(collection(db, coursePath, 'members'), (s) =>
+      setMembers(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Member, 'id'>) })).sort((x, y) => x.name.localeCompare(y.name, 'he'))));
+    return () => { a(); b(); };
+  }, [!!course]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const createCourse = async () => {
+    await setDoc(doc(db, coursePath), {
+      topic, expiresAt: Timestamp.fromDate(new Date(`${expiry}T23:59:00+02:00`)), instructorUid: user!.uid,
+      groupPlay: 'closed', playSessionId: 0,
+    });
+  };
+
+  const addGroup = async () => {
+    const n = groups.filter((g) => !g.isDemo).reduce((m, g) => Math.max(m, g.number), 0) + 1;
+    await setDoc(doc(collection(db, coursePath, 'groups')), { number: n, name: '', memberCount: 0, isDemo: false, question: '', questionHistory: [] });
+  };
+
+  const setPlay = async (p: GroupPlay) => {
+    const upd: Record<string, unknown> = { groupPlay: p };
+    if (p === 'open' && course?.groupPlay !== 'paused') upd.playSessionId = increment(1);
+    await updateDoc(doc(db, coursePath), upd);
+  };
+
+  const moveTo = async (m: Member, gid: string | null) => {
+    await runTransaction(db, async (tx) => {
+      if (m.groupId) tx.update(doc(db, coursePath, 'groups', m.groupId), { memberCount: increment(-1) });
+      if (gid) tx.update(doc(db, coursePath, 'groups', gid), { memberCount: increment(1) });
+      tx.update(doc(db, coursePath, 'members', m.id), { groupId: gid });
+    });
+    setMoving(null);
+  };
+
+  const removeMember = async (m: Member) => {
+    const b = writeBatch(db);
+    if (m.groupId) b.update(doc(db, coursePath, 'groups', m.groupId), { memberCount: increment(-1) });
+    b.update(doc(db, coursePath, 'members', m.id), { removed: true, groupId: null });
+    await b.commit();
+  };
+
+  const link = window.location.origin;
+
+  if (!course) {
+    return (
+      <>
+        <TopBar />
+        <main className="page narrow">
+          <h1>הגדרת הקורס</h1>
+          <label className="field">הנושא המשותף<input value={topic} onChange={(e) => setTopic(e.target.value)} />
+            <span className="hint">כל קבוצה כותבת שאלת חקר משלה בתוך הנושא הזה.</span></label>
+          <label className="field">תאריך סיום הגישה<input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+            <span className="hint">אחרי התאריך הזה הקבוצות כבר לא נכנסות. המפות והדוחות עוברים לארכיון, בלי שמות.</span></label>
+          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={createCourse}>יצירת הקורס</button>
+        </main>
+      </>
+    );
+  }
+
+  const real = groups.filter((g) => !g.isDemo);
+  return (
+    <>
+      <TopBar />
+      <main className="page">
+        <h1>ניהול הקורס</h1>
+        <section className="card">
+          <h2>קישור הצטרפות</h2>
+          <div className="row">
+            <code dir="ltr" style={{ padding: '6px 10px', background: 'var(--cream)', borderRadius: 4 }}>{link}</code>
+            <button className="btn quiet" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? 'הועתק' : 'העתקה'}</button>
+          </div>
+          <p className="muted">שולחים לסטודנטים. הם נכנסים עם הג׳ימייל ובוחרים קבוצה.</p>
+        </section>
+
+        <section className="card">
+          <h2>בניית המפה הקבוצתית: {PLAY_LABEL[course.groupPlay]}</h2>
+          <div className="row">
+            {course.groupPlay !== 'open' && <button className="btn" onClick={() => setPlay('open')}>פתיחה</button>}
+            {course.groupPlay === 'open' && <button className="btn secondary" onClick={() => setPlay('paused')}>השהיה</button>}
+            {course.groupPlay !== 'closed' && <button className="btn quiet" onClick={() => setConfirmClose(true)}>סגירה</button>}
+          </div>
+        </section>
+
+        <section className="card">
+          <div className="row between"><h2>קבוצות ({real.length})</h2><button className="btn secondary" onClick={addGroup}>+ קבוצה חדשה</button></div>
+          <div className="grid3">
+            {real.map((g) => (
+              <div key={g.id} className="card" style={{ boxShadow: '0 0 0 1px var(--divider)' }}>
+                <h3>{groupTitle(g)}</h3>
+                <p className="muted">{g.memberCount} בקבוצה</p>
+                <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+                  {members.filter((m) => m.groupId === g.id && !m.removed).map((m) => <li key={m.id}>{m.name}</li>)}
+                </ul>
+                {g.question && <p className="small muted">שאלת החקר: {g.question}</p>}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="card">
+          <h2>משתתפים ({members.filter((m) => !m.removed).length})</h2>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+            <thead><tr style={{ textAlign: 'right' }}><th>שם</th><th>מייל</th><th>קבוצה</th><th /></tr></thead>
+            <tbody>
+              {members.filter((m) => !m.removed).map((m) => {
+                const g = groups.find((x) => x.id === m.groupId);
+                return (
+                  <tr key={m.id} style={{ borderTop: '1px solid var(--divider)' }}>
+                    <td style={{ padding: '6px 0' }}>{m.name}</td><td dir="ltr" style={{ textAlign: 'right' }}>{m.email}</td>
+                    <td>{g ? g.number : '—'}</td>
+                    <td className="row" style={{ justifyContent: 'flex-end' }}>
+                      <button className="btn quiet" onClick={() => setMoving(m)}>העברה</button>
+                      <button className="btn quiet" onClick={() => removeMember(m)}>הסרה</button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      </main>
+
+      {confirmClose && (
+        <Dialog title="לסגור את בניית המפה לכל הקבוצות?" onClose={() => setConfirmClose(false)}>
+          <p>המפות נשמרות.</p>
+          <div className="row">
+            <button className="btn" onClick={async () => { await setPlay('closed'); setConfirmClose(false); }}>סגירה</button>
+            <button className="btn quiet" onClick={() => setConfirmClose(false)}>ביטול</button>
+          </div>
+        </Dialog>
+      )}
+      {moving && (
+        <Dialog title={`העברה של ${moving.name}`} onClose={() => setMoving(null)}>
+          <div className="row">
+            {real.map((g) => <button key={g.id} className="btn quiet" disabled={g.id === moving.groupId} onClick={() => moveTo(moving, g.id)}>קבוצה {g.number}</button>)}
+            <button className="btn quiet" onClick={() => moveTo(moving, null)}>בלי קבוצה</button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}
