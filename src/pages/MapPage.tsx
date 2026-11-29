@@ -216,7 +216,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     b.set(ref, { from: f.from, to: f.to, sign: f.sign, why: f.why, proposerUid: uid, proposerName: member?.name || '', proposerEvidence: f.evidence,
       status: 'listening', round: 1, tally: EMPTY_TALLY, hasExternal: false, zoneCausewayId: f.zoneId || null, createdAt: serverTimestamp() });
     if (f.zoneId) b.update(doc(db, coursePath, 'zones', uid, 'causeways', f.zoneId), { mapCausewayId: ref.id });
-    b.update(stateRef, { phase: 'listening', causewayId: ref.id, actionDone: true, lastAction: { kind: 'causeway', id: ref.id } });
+    b.update(stateRef, { phase: 'listening', causewayId: ref.id, actionDone: true, lastAction: { kind: 'causeway', id: ref.id }, timerAt: Date.now() });
     await b.commit();
     setPanel({ kind: 'turn' });
   });
@@ -290,7 +290,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     if (st.discussion?.then === 'listen' && proposal) {
       const b = writeBatch(db);
       b.update(doc(db, gPath, 'causeways', proposal.id), { status: 'listening', previousStatus: proposal.status === 'returning' ? (proposal.previousStatus || 'fog') : proposal.status, round: proposal.round + 1, originalProposerUid: proposal.proposerUid, proposerUid: st.currentUid, proposerName: nameOf(st.currentUid), tally: EMPTY_TALLY });
-      b.update(stateRef, { phase: 'listening', discussion: null });
+      b.update(stateRef, { phase: 'listening', discussion: null, timerAt: Date.now() });
       await b.commit();
     } else {
       await updateDoc(stateRef, { phase: 'result', discussion: null });
@@ -580,6 +580,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
             לולאה {shownLoopNo} · {loopTypeHe(shownLoop.type)}: {shownLoop.ids.map(poiName).map((n, i) => <span key={i}><bdi>{n}</bdi>{i < shownLoop.ids.length - 1 ? ', ' : ''}</span>)} וחוזר ל<bdi>{poiName(shownLoop.ids[0])}</bdi>
           </div>
         )}
+        {course?.timerOn && inFocus && proposal && st?.timerAt && <SandTimer startAt={st.timerAt} key={st.timerAt} />}
         {inFocus && proposal && st!.phase === 'listening' && !isProposer && (
           <div role="status" style={{ position: 'absolute', right: 10, top: 10, background: '#fff', borderRadius: 8, boxShadow: 'var(--shadow-float)', padding: '6px 12px', fontWeight: 700, color: 'var(--ink)' }}>
             מקשיבים · ההסבר של {proposal.proposerName} בזום
@@ -695,6 +696,26 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 }
 
 // ---------- small parts ----------
+/** A soft two-minute timer for a causeway proposal (original game: two minutes of conversation per piece). It never stops anyone. */
+const TIMER_SECONDS = 120;
+function SandTimer({ startAt }: { startAt: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const left = Math.max(0, Math.min(TIMER_SECONDS, TIMER_SECONDS - Math.floor((now - startAt) / 1000)));
+  const done = left === 0;
+  const mm = Math.floor(left / 60), ss = String(left % 60).padStart(2, '0');
+  return (
+    <div style={{ position: 'absolute', left: 10, top: 10, zIndex: 20, background: done ? 'var(--sand)' : '#fff', border: `1.5px solid ${done ? '#B88A2E' : 'var(--action)'}`, borderRadius: 8, boxShadow: 'var(--shadow-float)', padding: '6px 12px', display: 'flex', flexDirection: 'column', gap: 4, minWidth: 120, maxWidth: 230 }}>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: done ? '#7A5200' : 'var(--ink)' }}>
+        <svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18"><path d="M2 1h12M2 17h12M3 1c0 5 10 5 10 8s-10 3-10 8M13 1c0 5-10 5-10 8s10 3 10 8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+        <span className="sr-only">שעון חול: </span>{done ? 'שתי הדקות עברו' : <span dir="ltr">{mm}:{ss}</span>}
+      </span>
+      {done ? <span role="status" style={{ fontSize: 13, color: '#7A5200' }}>ממשיכים רק אם צריך.</span>
+        : <span aria-hidden="true" style={{ height: 4, borderRadius: 2, background: 'var(--cream)', overflow: 'hidden' }}><span style={{ display: 'block', height: '100%', width: `${left / TIMER_SECONDS * 100}%`, background: 'var(--action)' }} /></span>}
+    </div>
+  );
+}
+
 function MapShell({ children, title, status, demo, onSkip }: { children: React.ReactNode; title: string; status?: React.ReactNode; demo?: boolean; onSkip?: () => void }) {
   const { isInstructor, workOpen, course } = useSession();
   return (

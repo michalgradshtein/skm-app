@@ -27,6 +27,8 @@ export interface PlayState {
   latestDiscussion: { text: string; at: number } | null;
   relayout: { byUid: string; at: number; previous: Record<string, { x: number; y: number }> } | null;
   resultFor?: string | null;
+  /** when listening began on the proposal in focus (ms, the proposer's clock): drives the soft two-minute timer */
+  timerAt?: number | null;
 }
 
 export const EMPTY_TALLY: Tally = { yes: 0, no: 0, undecided: 0, personal: 0, external: 0, voters: 0 };

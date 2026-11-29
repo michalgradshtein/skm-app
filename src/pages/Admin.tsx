@@ -213,6 +213,16 @@ export function Admin() {
         </section>
 
         <section className="card">
+          <h2>שעון חול: <Status tone={course.timerOn ? 'on' : 'off'}>{course.timerOn ? 'פועל' : 'כבוי'}</Status></h2>
+          <p className="muted">שתי דקות לכל הצעה של קשר סיבתי, מההסבר ועד ההצבעה, כמו במשחק המקורי. השעון רק מראה את הזמן. הוא לא עוצר אף אחד.</p>
+          <div className="row">
+            {course.timerOn
+              ? <button className="btn secondary" onClick={() => updateDoc(doc(db, coursePath), { timerOn: false })}>כיבוי</button>
+              : <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { timerOn: true })}>הפעלה</button>}
+          </div>
+        </section>
+
+        <section className="card">
           <h2>בניית המפה הקבוצתית: <Status tone={PLAY_TONE[course.groupPlay]}>{PLAY_LABEL[course.groupPlay]}</Status></h2>
           <div className="row">
             {course.groupPlay !== 'open' && <button className="btn" onClick={() => setPlay('open')}>פתיחה</button>}

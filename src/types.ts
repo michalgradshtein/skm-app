@@ -21,6 +21,8 @@ export interface Course {
   reportOn?: boolean;
   /** how many students are in the course (set by the instructor), for "signed in: n of N" */
   expectedStudents?: number;
+  /** a soft two-minute sand timer for each causeway proposal, as in the original game. Missing = off */
+  timerOn?: boolean;
 }
 
 /** An intervention idea at a leverage point, shared with the whole group (report, Release 2; changes ADR 14) */
