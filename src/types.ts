@@ -13,6 +13,10 @@ export interface Course {
   demoGroupId?: string;
   /** false = students can only sign in and choose a group. Missing = open. */
   workOpen?: boolean;
+  /** group score shown to students (PRD 5.14). Missing = off */
+  scoreOn?: boolean;
+  /** students can open the leaderboard of all groups (Michal, Nov 29: changes ADR 26). Missing = off */
+  leaderboardOn?: boolean;
 }
 
 export interface Member {
@@ -41,6 +45,8 @@ export interface Group {
   question: string;
   questionHistory: { text: string; at: Timestamp; byUid: string }[];
   firstRoundDone?: boolean;
+  /** the group's score, kept up to date by the instructor's signed-in app, for the leaderboard */
+  score?: number;
 }
 
 export interface ZonePoi {

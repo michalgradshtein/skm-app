@@ -15,6 +15,8 @@ import { Dialog, Mark, Sentence, sentenceText, SignBadge } from '../ui';
 import { HelpCard, HelpLink, type HELP } from '../helpCards';
 import { GROUP_SIZE, type Group, type Sign } from '../types';
 import { groupTitle } from './Groups';
+import { groupScore, POINTS } from '../score';
+import { ScoreDialog } from '../ScoreParts';
 
 type Panel =
   | { kind: 'turn' } | { kind: 'addPoi' } | { kind: 'addCause' } | { kind: 'revote' }
@@ -100,6 +102,24 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   const gedges: GEdge[] = d.causeways.map((c) => ({ id: c.id, from: c.from, to: c.to, sign: c.sign, status: c.status }));
   const loops = useMemo(() => findLoops(gnodes, gedges), [d.pois, d.causeways]); // eslint-disable-line react-hooks/exhaustive-deps
   const stars = useMemo(() => starOf(gedges), [d.causeways]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ---------- group score and moments (PRD 5.14) ----------
+  const scoreOn = !!course?.scoreOn;
+  const score = useMemo(() => groupScore(d.pois, d.causeways), [d.pois, d.causeways]);
+  const [showScore, setShowScore] = useState(false);
+  const [moments, setMoments] = useState<{ kind: 'star' | 'ribbon'; name?: string; size?: number }[]>([]);
+  const seenScore = useRef<{ stars: Set<string>; ribbons: Set<string> } | null>(null);
+  const mountedAt = useRef(Date.now());
+  useEffect(() => {
+    const now = { stars: new Set(score.starIds), ribbons: new Set(score.ribbonKeys) };
+    // the first seconds load the map as it is: nothing there is "just earned"
+    if (!seenScore.current || Date.now() - mountedAt.current < 2500) { seenScore.current = now; return; }
+    const got: { kind: 'star' | 'ribbon'; name?: string; size?: number }[] = [];
+    for (const id of now.stars) if (!seenScore.current.stars.has(id)) got.push({ kind: 'star', name: d.pois.find((p) => p.id === id)?.name || '' });
+    for (const k of now.ribbons) if (!seenScore.current.ribbons.has(k)) got.push({ kind: 'ribbon', size: score.ribbonSizes[k] });
+    seenScore.current = now;
+    if (got.length) setMoments(got);
+  }, [score]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!moments.length) return; const t = setTimeout(() => setMoments([]), 12000); return () => clearTimeout(t); }, [moments]);
   const poiName = (id: string) => d.pois.find((p) => p.id === id)?.name || '';
   const visibleEdges = d.causeways.filter((c) => c.status !== 'parked' && c.status !== 'returning');
   const proposal = st?.causewayId ? d.causeways.find((c) => c.id === st.causewayId) || null : null;
@@ -607,6 +627,19 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
           <button className="btn quiet" aria-expanded={panelOpen} aria-controls="panel" style={{ alignSelf: 'flex-start', minHeight: 32 }} onClick={() => setPanelOpen(!panelOpen)}>{panelOpen ? 'צמצום ›' : '‹'}</button>
           {panelOpen && <>
             {playOpen && turnCard}
+            {scoreOn && !inFocus && panel.kind === 'turn' && (
+              <section className="card row between" style={{ flexDirection: 'row', gap: 6, fontSize: 13, padding: '10px 12px', borderTop: '3px solid var(--gold)' }}>
+                <span>ניקוד הקבוצה: <strong style={{ fontSize: 16, color: 'var(--ink)' }}>{score.total}</strong></span>
+                <button className="link-btn" onClick={() => setShowScore(true)}>פירוט</button>
+              </section>
+            )}
+            {scoreOn && moments.length > 0 && (
+              <section className="card" role="status" style={{ gap: 4, fontSize: 13, boxShadow: '0 0 0 2px var(--gold)' }}>
+                {moments.map((m, i) => m.kind === 'star'
+                  ? <span key={i}><strong style={{ color: 'var(--ink)' }}>כוכב זהב</strong> ל״<bdi>{m.name}</bdi>״. עוד {POINTS.star} נקודות לקבוצה.</span>
+                  : <span key={i}><strong style={{ color: 'var(--ink)' }}>סרט כחול</strong>: לולאה של {m.size} נקודות עניין. עוד {POINTS.ribbon} נקודות לקבוצה.</span>)}
+              </section>
+            )}
             {resultCard}
             {panelBody()}
             {!inFocus && panel.kind === 'turn' && loops.length > 0 && (
@@ -646,6 +679,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
           <div className="row"><button className="btn" onClick={() => { setConfirmClose(false); closeVote(); }}>סגירה</button><button className="btn quiet" onClick={() => setConfirmClose(false)}>חזרה</button></div>
         </Dialog>
       )}
+      {showScore && <ScoreDialog score={score} groupId={groupId} demo={demo} onClose={() => setShowScore(false)} />}
       <div aria-live="polite" className="sr-only">{turnTitle}. {st?.phase === 'voting' ? 'נפתחה הצבעה.' : ''} {st?.discussion?.text || ''}</div>
     </MapShell>
   );

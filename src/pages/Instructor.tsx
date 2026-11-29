@@ -33,6 +33,7 @@ function GroupCard({ g, members, online }: { g: Group; members: Member[]; online
     <article className="card">
       <h2 style={{ fontSize: 18 }}>{groupTitle(g)}</h2>
       <span>כאן {here} מתוך {mine.length}{turn ? ` · התור של ${turn}` : ''}</span>
+      <span className="small">ניקוד: <strong style={{ color: 'var(--ink)' }}>{g.score ?? 0}</strong></span>
       {st?.latestDiscussion && <div className="voice small"><span className="voice-title" style={{ fontWeight: 700 }}>שאלה אחרונה לדיון:</span>״{st.latestDiscussion.text}״</div>}
       <Link className="btn secondary" to={`/admin/map/${g.id}`} style={{ marginTop: 'auto' }}>פתיחת המפה</Link>
     </article>

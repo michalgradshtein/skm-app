@@ -125,6 +125,25 @@ export function Admin() {
         </section>
 
         <section className="card">
+          <h2>ניקוד הקבוצות: {course.scoreOn ? 'מוצג לסטודנטים' : 'מוסתר'}</h2>
+          <p className="muted">ניקוד לכל קבוצה, לפי המפה: נקודות עניין, דרכים למדוד, קשרים שהתקבלו, ראיות חיצוניות, כוכבי זהב וסרטים כחולים. את הניקוד של כל הקבוצות רואים תמיד כאן ובתצוגה החיה.</p>
+          <div className="row">
+            {course.scoreOn
+              ? <button className="btn secondary" onClick={() => updateDoc(doc(db, coursePath), { scoreOn: false, leaderboardOn: false })}>הסתרה</button>
+              : <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { scoreOn: true })}>הצגה לסטודנטים</button>}
+          </div>
+          {course.scoreOn && <>
+            <h3 style={{ marginTop: 6 }}>טבלת הניקוד: {course.leaderboardOn ? 'פתוחה לסטודנטים' : 'סגורה'}</h3>
+            <p className="muted">כשהיא פתוחה, סטודנטים יכולים לפתוח טבלה עם הניקוד של כל הקבוצות.</p>
+            <div className="row">
+              {course.leaderboardOn
+                ? <button className="btn secondary" onClick={() => updateDoc(doc(db, coursePath), { leaderboardOn: false })}>סגירה</button>
+                : <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { leaderboardOn: true })}>פתיחה</button>}
+            </div>
+          </>}
+        </section>
+
+        <section className="card">
           <h2>בניית המפה הקבוצתית: {PLAY_LABEL[course.groupPlay]}</h2>
           <div className="row">
             {course.groupPlay !== 'open' && <button className="btn" onClick={() => setPlay('open')}>פתיחה</button>}

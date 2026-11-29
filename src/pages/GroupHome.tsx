@@ -7,6 +7,7 @@ import { Dialog, initials, TopBar } from '../ui';
 import { groupTitle } from './Groups';
 import { useMyPresence, usePresence } from '../presence';
 import { GROUP_SIZE, type Member, type ZonePoi } from '../types';
+import { ScoreDialog, useGroupScore } from '../ScoreParts';
 
 /** S3 · דף הקבוצה */
 export function GroupHome() {
@@ -16,6 +17,8 @@ export function GroupHome() {
   const [editName, setEditName] = useState(false);
   const [editQ, setEditQ] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showScore, setShowScore] = useState(false);
+  const score = useGroupScore(course?.scoreOn ? group?.id : undefined);
   const [draft, setDraft] = useState('');
   // who is editing what: shown to the others, and their edit button waits (released on save, cancel or disconnect)
   useMyPresence(user?.uid, group?.id, editQ ? 'group:question' : editName ? 'group:name' : 'group');
@@ -117,6 +120,14 @@ export function GroupHome() {
                 <Link to="/me" className="btn secondary" style={{ marginTop: 'auto' }}>לאזור האישי</Link>
               </> : <p>האזור האישי ייפתח במפגש.</p>}
             </article>
+            {course?.scoreOn && score && (
+              <article className="card" style={{ borderTop: '3px solid var(--gold)' }}>
+                <h3>הניקוד של הקבוצה</h3>
+                <p><strong style={{ fontSize: 30, color: 'var(--ink)', lineHeight: 1 }}>{score.total}</strong> נקודות</p>
+                <p className="muted small">{score.stars > 0 ? `כוכבי זהב: ${score.stars}` : 'עוד אין כוכבי זהב'} · {score.ribbons > 0 ? `סרטים כחולים: ${score.ribbons}` : 'עוד אין סרטים כחולים'}</p>
+                <button className="btn secondary" style={{ marginTop: 'auto' }} onClick={() => setShowScore(true)}>{course.leaderboardOn ? 'פירוט וטבלת הניקוד' : 'פירוט הניקוד'}</button>
+              </article>
+            )}
             <article className="card dashed">
               <h3>דוח הניתוח</h3>
               <p>דוח הניתוח עוד לא פורסם. הוא יפורסם כשיהיה מוכן.</p>
@@ -138,6 +149,7 @@ export function GroupHome() {
           <div className="row"><button className="btn" onClick={saveQuestion}>שמירה</button><button className="btn quiet" onClick={() => setEditQ(false)}>ביטול</button></div>
         </Dialog>
       )}
+      {showScore && score && <ScoreDialog score={score} groupId={group.id} onClose={() => setShowScore(false)} />}
       {showHistory && (
         <Dialog title="גרסאות קודמות" onClose={() => setShowHistory(false)}>
           <ol style={{ margin: 0, paddingInlineStart: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>

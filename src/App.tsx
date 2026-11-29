@@ -10,6 +10,7 @@ import { MapPage } from './pages/MapPage';
 import { InstructorMap, Live, Zones } from './pages/Instructor';
 import { useHealZone } from './heal';
 import { Details } from './pages/Details';
+import { ScoreSync } from './ScoreParts';
 
 function Gate() {
   const { ready, user, member, course, isInstructor, expired, workOpen, idNumber, detailsReady } = useSession();
@@ -18,6 +19,8 @@ function Gate() {
   if (!user) return <SignIn />;
   if (isInstructor) {
     return (
+      <>
+      <ScoreSync />
       <Routes>
         <Route path="/admin" element={<Admin />} />
         <Route path="/admin/live" element={<Live />} />
@@ -26,6 +29,7 @@ function Gate() {
         <Route path="/demo" element={<MapPage demo />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>
+      </>
     );
   }
   if (!member) return <Loading />;

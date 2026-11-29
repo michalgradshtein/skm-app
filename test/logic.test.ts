@@ -1,6 +1,7 @@
 // Logic tests (not shipped): vote rule, loop finder, gold star. Run: npm run test:logic
 import { decide } from '../src/discussion.ts';
 import { findLoops, starred, loopClosedBy } from '../src/graph.ts';
+import { groupScore, rankOf } from '../src/score.ts';
 let fail = 0;
 const ok = (name: string, cond: boolean) => { console.log((cond ? 'PASS ' : 'FAIL ') + name); if (!cond) fail++; };
 const T = (yes: number, no: number, undecided: number, voters: number) => ({ yes, no, undecided, personal: 0, external: 0, voters });
@@ -38,4 +39,20 @@ ok('loopClosedBy detects closing', loopClosedBy(N, [E('1','a','b','+'), E('2','b
 const S = starred([E('1','a','c','+'), E('2','b','c','-'), E('3','d','e','+'), E('4','a','e','+','fog')]);
 ok('star with 2 accepted in', S.has('c'));
 ok('no star when one is fog', !S.has('e'));
+// group score (PRD 5.14)
+{
+  const P = [{ id: 'a', name: 'a', measure: 'סקר' }, { id: 'b', name: 'b' }, { id: 'c', name: 'c', measure: ' ' }, { id: 'd', name: 'd' }];
+  const sc = groupScore(P, [
+    { ...E('1','a','b','+'), hasExternal: true }, E('2','b','c','+'), E('3','c','d','-'), E('4','d','a','-'),
+    E('5','a','c','+','fog'), { ...E('6','b','d','+','parked'), hasExternal: true },
+  ]);
+  ok('score: 4 POIs, 1 measured (blank measure not counted)', sc.pois === 4 && sc.measured === 1);
+  ok('score: 4 accepted, 1 external (parked external not counted)', sc.accepted === 4 && sc.external === 1);
+  ok('score: 1 ribbon (loop of 4), no star (fog in-edge not counted)', sc.ribbons === 1 && sc.stars === 0);
+  ok('score: total 4+1+4+1+0+10 = 20', sc.total === 20);
+  const sc2 = groupScore(P, [E('1','a','c','+'), E('2','b','c','+'), E('3','c','a','+')]);
+  ok('score: star 2 points, 3-loop is no ribbon', sc2.stars === 1 && sc2.ribbons === 0 && sc2.total === 4 + 1 + 3 + 2);
+  ok('score: empty map = 0', groupScore([], []).total === 0);
+  ok('rank with ties', rankOf(30, [40, 30, 30, 10]) === 2 && rankOf(10, [40, 30, 30, 10]) === 4);
+}
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
