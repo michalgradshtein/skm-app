@@ -1,20 +1,13 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { SessionProvider, useSession } from './session';
-import { Loading, TopBar } from './ui';
+import { Loading } from './ui';
 import { Message, Privacy, SignIn } from './pages/Entry';
 import { Groups } from './pages/Groups';
 import { GroupHome } from './pages/GroupHome';
 import { CausewayEdit, MyZone, PoiEdit } from './pages/Zone';
 import { Admin } from './pages/Admin';
-
-function MapSoon() {
-  return (
-    <>
-      <TopBar />
-      <main className="page narrow"><h1>המפה</h1><p>בניית המפה הקבוצתית נפתחת במפגש.</p></main>
-    </>
-  );
-}
+import { MapPage } from './pages/MapPage';
+import { InstructorMap, Live, Zones } from './pages/Instructor';
 
 function Gate() {
   const { ready, user, member, course, isInstructor, expired } = useSession();
@@ -24,6 +17,10 @@ function Gate() {
     return (
       <Routes>
         <Route path="/admin" element={<Admin />} />
+        <Route path="/admin/live" element={<Live />} />
+        <Route path="/admin/zones" element={<Zones />} />
+        <Route path="/admin/map/:gid" element={<InstructorMap />} />
+        <Route path="/demo" element={<MapPage demo />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>
     );
@@ -36,6 +33,7 @@ function Gate() {
   if (!member.groupId) {
     return (
       <Routes>
+        <Route path="/demo" element={<MapPage demo />} />
         <Route path="/groups" element={<Groups />} />
         <Route path="*" element={<Navigate to="/groups" replace />} />
       </Routes>
@@ -47,7 +45,8 @@ function Gate() {
       <Route path="/me" element={<MyZone />} />
       <Route path="/me/poi/:id" element={<PoiEdit />} />
       <Route path="/me/causeway/:id" element={<CausewayEdit />} />
-      <Route path="/map" element={<MapSoon />} />
+      <Route path="/map" element={<MapPage />} />
+      <Route path="/demo" element={<MapPage demo />} />
       <Route path="*" element={<Navigate to="/group" replace />} />
     </Routes>
   );

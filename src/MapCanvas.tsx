@@ -1,0 +1,167 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import cytoscape from 'cytoscape';
+
+// Map styles: spec section 8.1, tokens section 3.
+const T = {
+  ink: '#1D3E45', text2: '#4E5A57', surface: '#FFFFFF', plus: '#2E6A4A', minus: '#C2614A',
+  plusTint: '#DCEBE1', minusTint: '#F6DDD5', loop: '#2C5D85', fadedText: '#66706E', fadedLine: '#838C89', action: '#34646D',
+};
+const STAR = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6-4.9-4.6 6.6-.8z" fill="#CAA16C" stroke="#1D3E45" stroke-width="1.4" stroke-linejoin="round"/></svg>');
+
+export interface CanvasPoi { id: string; name: string; x: number; y: number; dir: 'up' | 'down' | 'depends' | null }
+export interface CanvasEdge { id: string; from: string; to: string; sign: '+' | '-'; status: string; thick: boolean }
+
+export interface MapCanvasHandle { zoomIn(): void; zoomOut(): void; fit(): void; focusOn(ids: string[]): void }
+
+interface Props {
+  pois: CanvasPoi[];
+  edges: CanvasEdge[];
+  starred: Set<string>;
+  selectedPoi: string | null;
+  loop: { nodes: string[]; edges: string[] } | null;
+  proposedEdge: string | null;
+  canDrag: boolean;
+  faded?: boolean;
+  onSelectPoi(id: string | null): void;
+  onSelectEdge(id: string): void;
+  onDragEnd(id: string, x: number, y: number): void;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const style: any[] = [
+  { selector: 'node', style: {
+    shape: 'round-rectangle', 'corner-radius': 14, width: 'label', height: 28, padding: '0 9px',
+    label: 'data(name)', 'font-family': 'Assistant, Arial, sans-serif', 'font-size': 13, 'font-weight': 600, color: T.ink,
+    'text-valign': 'center', 'text-halign': 'center', 'background-color': T.surface, 'border-width': 1, 'border-color': T.text2,
+    'text-wrap': 'none', 'transition-property': 'opacity', 'transition-duration': 150,
+  } },
+  { selector: 'node[dir = "up"]', style: { 'background-color': T.plusTint, 'border-color': T.plus, 'border-width': 1.5 } },
+  { selector: 'node[dir = "down"]', style: { 'background-color': T.minusTint, 'border-color': T.minus, 'border-width': 1.5 } },
+  { selector: 'node.star', style: {
+    'background-image': STAR, 'background-width': 16, 'background-height': 16, 'background-position-x': '-6px', 'background-position-y': '-8px',
+    'background-clip': 'none', 'bounds-expansion': 10, 'background-image-containment': 'over',
+  } },
+  { selector: 'node.selected', style: { 'background-color': T.ink, color: '#FFFFFF', 'border-color': T.ink } },
+  { selector: 'edge', style: {
+    'curve-style': 'bezier', 'control-point-step-size': 30, width: 2, 'line-color': T.plus, 'target-arrow-color': T.plus,
+    'target-arrow-shape': 'triangle', 'arrow-scale': 1.1, label: 'data(badge)', 'font-size': 12, 'font-weight': 700,
+    color: T.plus, 'text-background-color': '#FFFFFF', 'text-background-opacity': 1, 'text-background-shape': 'roundrectangle',
+    'text-background-padding': '2px', 'text-border-width': 1.5, 'text-border-color': T.plus, 'text-border-opacity': 1,
+  } },
+  { selector: 'edge[sign = "-"]', style: {
+    'line-color': T.minus, 'target-arrow-color': T.minus, color: '#FFFFFF', 'text-background-color': T.minus, 'text-border-color': T.minus,
+  } },
+  { selector: 'edge[?thick]', style: { width: 4.5, 'arrow-scale': 0.65 } },
+  { selector: 'edge[status = "fog"]', style: { 'line-style': 'dashed', 'line-dash-pattern': [6, 4] } },
+  // focus mode: a POI selected, or a proposal in focus
+  { selector: '.faded', style: { opacity: 1 } },
+  { selector: 'node.faded', style: {
+    color: T.fadedText, 'border-color': T.fadedLine, 'border-width': 1, 'background-color': T.surface, 'background-image-opacity': 0.4,
+  } },
+  { selector: 'edge.faded', style: {
+    'line-color': T.fadedLine, 'target-arrow-color': T.fadedLine, color: T.fadedText, 'text-background-color': '#FFFFFF', 'text-border-color': T.fadedLine,
+  } },
+  { selector: 'node.seethrough', style: { opacity: 0.35 } },
+  { selector: 'edge.proposed', style: {
+    'line-color': T.ink, 'target-arrow-color': T.ink, width: 4.5, 'arrow-scale': 0.65, 'z-index': 999, 'z-compound-depth': 'top',
+    color: '#FFFFFF', 'text-background-color': T.action, 'text-border-color': T.action, 'font-size': 12,
+  } },
+  { selector: '.inloop', style: { 'underlay-color': T.loop, 'underlay-opacity': 0.28, 'underlay-padding': 5 } },
+  { selector: 'node.inloop', style: { 'underlay-opacity': 0.45, 'underlay-padding': 3, 'underlay-shape': 'round-rectangle' } },
+];
+
+export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p, ref) {
+  const box = useRef<HTMLDivElement>(null);
+  const cyRef = useRef<cytoscape.Core | null>(null);
+  const props = useRef(p);
+  props.current = p;
+  const dragging = useRef<string | null>(null);
+
+  useEffect(() => {
+    const cy = cytoscape({
+      container: box.current!, style, layout: { name: 'preset' }, minZoom: 0.25, maxZoom: 2.5, wheelSensitivity: 0.25,
+      boxSelectionEnabled: false, autounselectify: true,
+    });
+    cyRef.current = cy;
+    cy.on('tap', 'node', (e) => props.current.onSelectPoi(e.target.id()));
+    cy.on('tap', 'edge', (e) => props.current.onSelectEdge(e.target.id()));
+    cy.on('tap', (e) => { if (e.target === cy) props.current.onSelectPoi(null); });
+    cy.on('grab', 'node', (e) => { dragging.current = e.target.id(); });
+    cy.on('free', 'node', (e) => {
+      const n = e.target; dragging.current = null;
+      if (props.current.canDrag) props.current.onDragEnd(n.id(), Math.round(n.position('x')), Math.round(n.position('y')));
+    });
+    return () => cy.destroy();
+  }, []);
+
+  // sync elements with data
+  useEffect(() => {
+    const cy = cyRef.current!;
+    const firstFill = cy.nodes().length === 0 && p.pois.length > 0;
+    cy.batch(() => {
+      const ids = new Set(p.pois.map((x) => x.id));
+      cy.nodes().forEach((n) => { if (!ids.has(n.id())) n.remove(); });
+      for (const poi of p.pois) {
+        const n = cy.getElementById(poi.id);
+        if (n.empty()) cy.add({ group: 'nodes', data: { id: poi.id, name: poi.name, dir: poi.dir || '' }, position: { x: poi.x, y: poi.y } });
+        else {
+          n.data({ name: poi.name, dir: poi.dir || '' });
+          if (dragging.current !== poi.id) n.position({ x: poi.x, y: poi.y });
+        }
+      }
+      const eids = new Set(p.edges.map((x) => x.id));
+      cy.edges().forEach((e) => { if (!eids.has(e.id())) e.remove(); });
+      for (const ed of p.edges) {
+        if (!ids.has(ed.from) || !ids.has(ed.to)) continue;
+        const badge = (ed.sign === '+' ? '+' : '−') + (ed.status === 'fog' ? ' ?' : '');
+        const e = cy.getElementById(ed.id);
+        const data = { sign: ed.sign, status: ed.status, thick: ed.thick, badge };
+        if (e.empty()) cy.add({ group: 'edges', data: { id: ed.id, source: ed.from, target: ed.to, ...data } });
+        else e.data(data);
+      }
+    });
+    if (firstFill) cy.fit(undefined, 40);
+  }, [p.pois, p.edges]);
+
+  // classes: star, selection, ego network, loop, proposal
+  useEffect(() => {
+    const cy = cyRef.current!;
+    cy.batch(() => {
+      cy.elements().removeClass('star selected faded seethrough inloop proposed');
+      cy.nodes().forEach((n) => { if (p.starred.has(n.id())) n.addClass('star'); });
+      if (p.proposedEdge) {
+        const e = cy.getElementById(p.proposedEdge);
+        e.addClass('proposed');
+        cy.nodes().not(e.connectedNodes()).addClass('seethrough');
+        cy.edges().not(e).addClass('faded');
+      } else if (p.loop) {
+        cy.elements().addClass('faded');
+        p.loop.nodes.forEach((id) => cy.getElementById(id).removeClass('faded').addClass('inloop'));
+        p.loop.edges.forEach((id) => cy.getElementById(id).removeClass('faded').addClass('inloop'));
+        if (p.selectedPoi) cy.getElementById(p.selectedPoi).addClass('selected');
+      } else if (p.selectedPoi) {
+        const n = cy.getElementById(p.selectedPoi);
+        const ego = n.closedNeighborhood();
+        cy.elements().not(ego).addClass('faded');
+        n.addClass('selected');
+      }
+      if (p.faded) cy.elements().addClass('faded');
+      cy.nodes().grabify();
+      if (!p.canDrag) cy.nodes().ungrabify();
+    });
+  }, [p.starred, p.selectedPoi, p.loop, p.proposedEdge, p.canDrag, p.faded, p.pois, p.edges]);
+
+  useImperativeHandle(ref, () => ({
+    zoomIn: () => { const cy = cyRef.current!; cy.zoom({ level: cy.zoom() * 1.25, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }); },
+    zoomOut: () => { const cy = cyRef.current!; cy.zoom({ level: cy.zoom() / 1.25, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }); },
+    fit: () => cyRef.current!.fit(undefined, 40),
+    focusOn: (ids: string[]) => {
+      const cy = cyRef.current!;
+      const els = cy.collection(ids.map((id) => cy.getElementById(id)).filter((x) => x.nonempty()) as unknown as cytoscape.CollectionArgument);
+      if (els.nonempty()) cy.animate({ fit: { eles: els, padding: 90 } }, { duration: 300 });
+    },
+  }), []);
+
+  return <div ref={box} aria-hidden="true" style={{ position: 'absolute', inset: 0 }} />;
+});

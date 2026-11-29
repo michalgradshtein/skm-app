@@ -82,11 +82,12 @@ export function Admin() {
   }
 
   const real = groups.filter((g) => !g.isDemo);
+
   return (
     <>
       <TopBar />
       <main className="page">
-        <h1>ניהול הקורס</h1>
+        <div className="row between"><h1>ניהול הקורס</h1><div className="row"><a className="btn secondary" href="/admin/live">תצוגה חיה</a><a className="btn quiet" href="/admin/zones">האזורים האישיים</a></div></div>
         <section className="card">
           <h2>קישור הצטרפות</h2>
           <div className="row">

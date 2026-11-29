@@ -15,9 +15,12 @@ service cloud.firestore {
       function active() { return request.time < course().expiresAt && me().removed == false; }
       function myGroup() { return me().groupId; }
       function inGroup(g) { return signedIn() && active() && myGroup() == g; }
-      function playOpen(g) {
-        return course().groupPlay == 'open' || get(/databases/$(database)/documents/courses/$(c)/groups/$(g)).data.isDemo == true;
+      function isDemo(g) { return get(/databases/$(database)/documents/courses/$(c)/groups/$(g)).data.isDemo == true; }
+      // play: my own group while group play is open, or the demo map for any active member
+      function canPlay(g) {
+        return (inGroup(g) && course().groupPlay == 'open') || (signedIn() && active() && isDemo(g));
       }
+      function canSee(g) { return isInstructor() || inGroup(g) || (signedIn() && isDemo(g)); }
 
       allow read: if signedIn();
       allow create, update: if isInstructor();
@@ -47,26 +50,26 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/courses/$(c)/members/$(request.auth.uid)).data.groupId == null);
 
         match /pois/{p} {
-          allow read: if isInstructor() || inGroup(g);
-          allow write: if isInstructor() || (inGroup(g) && playOpen(g));
+          allow read: if canSee(g);
+          allow write: if isInstructor() || canPlay(g);
         }
         match /causeways/{k} {
-          allow read: if isInstructor() || inGroup(g);
-          allow write: if isInstructor() || (inGroup(g) && playOpen(g));
+          allow read: if canSee(g);
+          allow write: if isInstructor() || canPlay(g);
 
           // Secret ballot: only the voter reads or writes it. Not even the instructor.
           match /votes/{uid} {
             allow read: if signedIn() && request.auth.uid == uid;
-            allow create, update: if inGroup(g) && request.auth.uid == uid
+            allow create, update: if canPlay(g) && request.auth.uid == uid
               && get(/databases/$(database)/documents/courses/$(c)/groups/$(g)/causeways/$(k)).data.status == 'voting';
             // the proposer deletes the round's ballots when the result is computed
-            allow delete: if inGroup(g) && (request.auth.uid == uid
+            allow delete: if canPlay(g) && (request.auth.uid == uid
               || get(/databases/$(database)/documents/courses/$(c)/groups/$(g)/causeways/$(k)).data.proposerUid == request.auth.uid);
           }
         }
         match /play/{d} {
-          allow read: if isInstructor() || inGroup(g);
-          allow write: if isInstructor() || (inGroup(g) && playOpen(g));
+          allow read: if canSee(g);
+          allow write: if isInstructor() || canPlay(g);
         }
       }
 

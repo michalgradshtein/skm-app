@@ -1,0 +1,870 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { NavLink, Link } from 'react-router-dom';
+import {
+  collection, doc, getDoc, increment, onSnapshot, runTransaction, serverTimestamp, updateDoc, writeBatch,
+} from 'firebase/firestore';
+import { db } from '../firebase';
+import { coursePath, useSession } from '../session';
+import { useMyPresence, usePresence } from '../presence';
+import { EMPTY_TALLY, useGroupMap, type Evidence, type MapCauseway, type MapPoi, type PlayState } from '../play';
+import { MapCanvas, type MapCanvasHandle } from '../MapCanvas';
+import { findLoops, loopClosedBy, loopTypeHe, starred as starOf, type GEdge } from '../graph';
+import { decide, OUTCOME_HE, Q, questionAfterResult } from '../discussion';
+import { placeNewPoi, relayout } from '../layout';
+import { Dialog, Mark, Sentence, sentenceText, SignBadge } from '../ui';
+import { HelpCard, HelpLink, type HELP } from '../helpCards';
+import type { Group, Sign } from '../types';
+
+type Panel =
+  | { kind: 'turn' } | { kind: 'addPoi' } | { kind: 'addCause' } | { kind: 'revote' }
+  | { kind: 'newCause'; preset?: { from?: string; to?: string; sign?: Sign; why?: string; zoneId?: string } }
+  | { kind: 'poi'; id: string } | { kind: 'edge'; id: string };
+
+const DIR_HE = { up: 'נרצה יותר', down: 'נרצה פחות', depends: 'תלוי במצב' } as const;
+const SOURCE_HE = { public: 'מקור ציבורי', academic: 'מחקר אקדמי', ourData: 'נתונים שאספנו' } as const;
+const evidenceHe = (e?: Evidence) => !e ? '' : e.kind === 'personal' ? 'ניסיון אישי' : `ראיה חיצונית${e.source ? ` (${SOURCE_HE[e.source]})` : ''}`;
+const STATUS_HE: Record<string, string> = { accepted: 'במפה', fog: 'ערפל', parked: 'בהמתנה', listening: 'מוצע', voting: 'בהצבעה', returning: 'חוזר להצבעה' };
+
+export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupIdProp?: string }) {
+  const s = useSession();
+  const { user, member, course, isInstructor } = s;
+  const groupId = groupIdProp || (demo ? course?.demoGroupId : s.group?.id);
+  const [otherGroup, setOtherGroup] = useState<Group | null>(null);
+  useEffect(() => {
+    if (!groupId || groupId === s.group?.id) { setOtherGroup(null); return; }
+    return onSnapshot(doc(db, coursePath, 'groups', groupId), (x) => setOtherGroup(x.exists() ? ({ id: x.id, ...(x.data() as Omit<Group, 'id'>) }) : null));
+  }, [groupId, s.group?.id]);
+  const group = groupId === s.group?.id ? s.group : otherGroup;
+  const uid = user?.uid || '';
+  const d = useGroupMap(groupId, uid);
+  const connected = useMyPresence(uid, groupId, 'map');
+  const presence = usePresence();
+  const canvas = useRef<MapCanvasHandle>(null);
+
+  const [panel, setPanel] = useState<Panel>({ kind: 'turn' });
+  const [view, setView] = useState<'map' | 'list'>('map');
+  const [full, setFull] = useState(false);
+  const [legend, setLegend] = useState(false);
+  const [help, setHelp] = useState<keyof typeof HELP | null>(null);
+  const [selectedPoi, setSelectedPoi] = useState<string | null>(null);
+  const [loopShown, setLoopShown] = useState<number | null>(null);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmEndEmpty, setConfirmEndEmpty] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [backOnline, setBackOnline] = useState(false);
+  const wasOffline = useRef(false);
+
+  const gPath = groupId ? `${coursePath}/groups/${groupId}` : '';
+  const stateRef = groupId ? doc(db, gPath, 'play', 'state') : null;
+  const playOpen = demo || course?.groupPlay === 'open';
+  const st = d.state;
+  const sessionOk = !!st && !!course && (demo || st.sessionId === course.playSessionId);
+
+  // ---------- presence ----------
+  const onlineIds = useMemo(() => new Set(Object.entries(presence).filter(([, p]) => p.online && p.groupId === groupId && p.view === 'map').map(([id]) => id)), [presence, groupId]);
+  const nameOf = (id: string | null | undefined) => d.members.find((m) => m.id === id)?.name || (id === uid ? member?.name || '' : '');
+  const order = sessionOk ? st!.order : [];
+  const present = order.filter((id) => onlineIds.has(id));
+  const isMyTurn = sessionOk && st!.currentUid === uid;
+  const currentOnline = !!st?.currentUid && onlineIds.has(st.currentUid);
+
+  useEffect(() => {
+    if (!connected) wasOffline.current = true;
+    else if (wasOffline.current) { wasOffline.current = false; setBackOnline(true); const t = setTimeout(() => setBackOnline(false), 4000); return () => clearTimeout(t); }
+  }, [connected]);
+
+  // ---------- join today's turn order ----------
+  useEffect(() => {
+    if (!stateRef || !course || !playOpen || !uid || isInstructor || !d.stateLoaded) return;
+    runTransaction(db, async (tx) => {
+      const snap = await tx.get(stateRef);
+      const cur = snap.exists() ? (snap.data() as PlayState) : null;
+      const sid = demo ? (cur?.sessionId ?? 0) : course.playSessionId;
+      if (!cur || cur.sessionId !== sid) {
+        const fresh: PlayState = { sessionId: sid, order: [uid], currentUid: uid, phase: 'turn', actionDone: false, lastAction: null, causewayId: null, discussion: null, latestDiscussion: cur?.latestDiscussion || null, relayout: null };
+        tx.set(stateRef, fresh);
+      } else if (!cur.order.includes(uid)) {
+        tx.update(stateRef, { order: [...cur.order, uid] });
+      }
+    }).catch(() => {});
+  }, [stateRef?.path, course?.playSessionId, playOpen, uid, d.stateLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---------- derived map ----------
+  const gnodes = d.pois.map((p) => ({ id: p.id, name: p.name }));
+  const gedges: GEdge[] = d.causeways.map((c) => ({ id: c.id, from: c.from, to: c.to, sign: c.sign, status: c.status }));
+  const loops = useMemo(() => findLoops(gnodes, gedges), [d.pois, d.causeways]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stars = useMemo(() => starOf(gedges), [d.causeways]); // eslint-disable-line react-hooks/exhaustive-deps
+  const poiName = (id: string) => d.pois.find((p) => p.id === id)?.name || '';
+  const visibleEdges = d.causeways.filter((c) => c.status !== 'parked' && c.status !== 'returning');
+  const proposal = st?.causewayId ? d.causeways.find((c) => c.id === st.causewayId) || null : null;
+  const inFocus = sessionOk && (st!.phase === 'listening' || st!.phase === 'voting') && proposal;
+  const isProposer = !!proposal && proposal.proposerUid === uid;
+  const firstRoundDone = demo ? true : !!group?.firstRoundDone;
+  const myReadyPois = d.myPois.filter((p) => !p.mapPoiId);
+  const myOnMapIds = new Set(d.pois.filter((p) => p.ownerUid === uid).map((p) => p.zonePoiId));
+  const resolveEnd = (r: { kind: 'zone' | 'map'; id: string } | null) => {
+    if (!r) return null;
+    if (r.kind === 'map') return d.pois.some((p) => p.id === r.id) ? r.id : null;
+    const zp = d.myPois.find((p) => p.id === r.id);
+    return zp?.mapPoiId && d.pois.some((p) => p.id === zp.mapPoiId) ? zp.mapPoiId : null;
+  };
+  const drafts = d.myCauseways.filter((c) => !c.mapCausewayId);
+  const readyDrafts = drafts.filter((c) => resolveEnd(c.from) && resolveEnd(c.to));
+  const revotable = d.causeways.filter((c) => c.status === 'parked' || c.status === 'fog');
+  const canAct = isMyTurn && st!.phase === 'turn' && !st!.actionDone && connected && playOpen;
+  const canArrange = (isMyTurn || isInstructor) && sessionOk && st!.phase === 'turn' && playOpen;
+
+  // focus the map on the proposal
+  useEffect(() => { if (inFocus && proposal) { setFull(false); canvas.current?.focusOn([proposal.from, proposal.to]); } }, [inFocus ? proposal?.id : null]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (st?.discussion) setFull(false); }, [st?.discussion?.key]);
+  useEffect(() => { if (!isMyTurn && (panel.kind === 'addPoi' || panel.kind === 'addCause' || panel.kind === 'newCause' || panel.kind === 'revote')) setPanel({ kind: 'turn' }); }, [isMyTurn]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (st?.relayout && st.relayout.byUid !== uid) { setNotice('המפה סודרה מחדש.'); } }, [st?.relayout?.at]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // proposer closes automatically when every voter has voted
+  useEffect(() => {
+    if (!proposal || !isProposer || st?.phase !== 'voting') return;
+    const t = proposal.tally || EMPTY_TALLY;
+    if (t.voters > 0 && t.yes + t.no + t.undecided >= t.voters) closeVote();
+  }, [proposal?.tally?.yes, proposal?.tally?.no, proposal?.tally?.undecided, st?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!groupId) return <MapShell title=""><main className="page narrow"><p>מפת התרגול עוד לא נפתחה.</p></main></MapShell>;
+
+  // ---------- actions ----------
+  const guard = async (fn: () => Promise<void>) => { if (busy) return; setBusy(true); try { await fn(); } catch (e) { console.error(e); setNotice('הפעולה לא הצליחה. אפשר לנסות שוב.'); } finally { setBusy(false); } };
+
+  const addPoi = (zid: string) => guard(async () => {
+    const zp = d.myPois.find((p) => p.id === zid);
+    if (!zp || !stateRef) return;
+    const linked = d.myCauseways.filter((c) => (c.from?.kind === 'zone' && c.from.id === zid) || (c.to?.kind === 'zone' && c.to.id === zid))
+      .map((c) => (c.from?.id === zid ? resolveEnd(c.to) : resolveEnd(c.from))).filter(Boolean) as string[];
+    const ref = doc(collection(db, gPath, 'pois'));
+    const pos = await placeNewPoi(d.pois.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y, tag: p.tags?.[0] })),
+      d.causeways.map((c) => ({ id: c.id, from: c.from, to: c.to })), { id: ref.id, name: zp.name, tag: zp.tags?.[0] }, linked);
+    const b = writeBatch(db);
+    b.set(ref, { name: zp.name, explanation: zp.explanation, tags: zp.tags || [], measure: zp.measure || '', desiredDirection: zp.desiredDirection ?? null,
+      ownerUid: uid, ownerName: member?.name || '', zonePoiId: zid, x: pos.x, y: pos.y, createdAt: serverTimestamp() });
+    b.update(doc(db, coursePath, 'zones', uid, 'pois', zid), { mapPoiId: ref.id });
+    b.update(stateRef, { actionDone: true, lastAction: { kind: 'poi', id: ref.id } });
+    await b.commit();
+    setPanel({ kind: 'turn' });
+    setNotice(`״${zp.name}״ במפה עכשיו.`);
+  });
+
+  const undoAction = () => guard(async () => {
+    if (!st?.lastAction || !stateRef) return;
+    const b = writeBatch(db);
+    if (st.lastAction.kind === 'poi') {
+      const mp = d.pois.find((p) => p.id === st.lastAction!.id);
+      if (mp) { b.delete(doc(db, gPath, 'pois', mp.id)); b.update(doc(db, coursePath, 'zones', uid, 'pois', mp.zonePoiId), { mapPoiId: null }); }
+    }
+    b.update(stateRef, { actionDone: false, lastAction: null });
+    await b.commit();
+    setNotice('');
+  });
+
+  const propose = (f: { from: string; to: string; sign: Sign; why: string; evidence: Evidence; zoneId?: string }) => guard(async () => {
+    if (!stateRef) return;
+    const ref = doc(collection(db, gPath, 'causeways'));
+    const b = writeBatch(db);
+    b.set(ref, { from: f.from, to: f.to, sign: f.sign, why: f.why, proposerUid: uid, proposerName: member?.name || '', proposerEvidence: f.evidence,
+      status: 'listening', round: 1, tally: EMPTY_TALLY, hasExternal: false, zoneCausewayId: f.zoneId || null, createdAt: serverTimestamp() });
+    if (f.zoneId) b.update(doc(db, coursePath, 'zones', uid, 'causeways', f.zoneId), { mapCausewayId: ref.id });
+    b.update(stateRef, { phase: 'listening', causewayId: ref.id, actionDone: true, lastAction: { kind: 'causeway', id: ref.id } });
+    await b.commit();
+    setPanel({ kind: 'turn' });
+  });
+
+  const cancelProposal = () => guard(async () => {
+    if (!proposal || !stateRef) return;
+    const b = writeBatch(db);
+    if (proposal.round > 1 || proposal.previousStatus) {
+      b.update(doc(db, gPath, 'causeways', proposal.id), { status: proposal.previousStatus || 'fog', round: Math.max(1, proposal.round - 1), proposerUid: (proposal as MapCauseway & { originalProposerUid?: string }).originalProposerUid || proposal.proposerUid });
+    } else {
+      b.delete(doc(db, gPath, 'causeways', proposal.id));
+      if (proposal.zoneCausewayId) b.update(doc(db, coursePath, 'zones', uid, 'causeways', proposal.zoneCausewayId), { mapCausewayId: null });
+    }
+    b.update(stateRef, { phase: 'turn', causewayId: null, actionDone: false, lastAction: null });
+    await b.commit();
+  });
+
+  const openVote = () => guard(async () => {
+    if (!proposal || !stateRef) return;
+    const voters = present.filter((id) => id !== uid).length;
+    const b = writeBatch(db);
+    b.update(doc(db, gPath, 'causeways', proposal.id), { status: 'voting', tally: { ...EMPTY_TALLY, voters } });
+    b.update(stateRef, { phase: 'voting' });
+    await b.commit();
+  });
+
+  async function closeVote() {
+    await guard(async () => {
+      if (!proposal || !stateRef) return;
+      const t = proposal.tally || EMPTY_TALLY;
+      const { outcome, final } = decide(t);
+      const others = gedges.filter((e) => e.id !== proposal.id);
+      const closed = outcome === 'accepted' ? loopClosedBy(gnodes, others, proposal.from, proposal.to, proposal.sign) : null;
+      const external = proposal.proposerEvidence?.kind === 'external' || final.external > 0;
+      const q = questionAfterResult(outcome, final, closed?.type || null);
+      const b = writeBatch(db);
+      // secret ballot: delete every ballot of this round, only counts remain
+      for (const m of d.members) b.delete(doc(db, gPath, 'causeways', proposal.id, 'votes', m.id));
+      b.update(doc(db, gPath, 'causeways', proposal.id), {
+        status: outcome, lastResult: { outcome, yes: final.yes, no: final.no, undecided: final.undecided, personal: final.personal, external: final.external, at: Date.now() },
+        hasExternal: proposal.hasExternal || (outcome !== 'parked' && external),
+      });
+      b.update(stateRef, { phase: q ? 'discussion' : 'result', discussion: q, resultFor: proposal.id, ...(q ? { latestDiscussion: { text: q.text, at: Date.now() } } : {}) });
+      await b.commit();
+    });
+  }
+
+  const castVote = (decision: 'yes' | 'no' | 'undecided', evidence: Evidence) => guard(async () => {
+    if (!proposal) return;
+    const cRef = doc(db, gPath, 'causeways', proposal.id);
+    const vRef = doc(db, gPath, 'causeways', proposal.id, 'votes', uid);
+    await runTransaction(db, async (tx) => {
+      const c = await tx.get(cRef);
+      const v = await tx.get(vRef);
+      if (c.data()?.status !== 'voting') throw new Error('closed');
+      const prev = v.exists() && v.data().round === proposal.round ? (v.data() as { decision: string; evidence: Evidence }) : null;
+      const upd: Record<string, unknown> = {};
+      if (!prev) { upd[`tally.${decision}`] = increment(1); upd[`tally.${evidence.kind}`] = increment(1); }
+      else {
+        if (prev.decision !== decision) { upd[`tally.${prev.decision}`] = increment(-1); upd[`tally.${decision}`] = increment(1); }
+        if (prev.evidence.kind !== evidence.kind) { upd[`tally.${prev.evidence.kind}`] = increment(-1); upd[`tally.${evidence.kind}`] = increment(1); }
+      }
+      tx.set(vRef, { decision, evidence, round: proposal.round });
+      if (Object.keys(upd).length) tx.update(cRef, upd);
+    });
+  });
+
+  const discussed = () => guard(async () => {
+    if (!st || !stateRef) return;
+    if (st.discussion?.then === 'listen' && proposal) {
+      const b = writeBatch(db);
+      b.update(doc(db, gPath, 'causeways', proposal.id), { status: 'listening', previousStatus: proposal.status === 'returning' ? (proposal.previousStatus || 'fog') : proposal.status, round: proposal.round + 1, originalProposerUid: proposal.proposerUid, proposerUid: st.currentUid, proposerName: nameOf(st.currentUid), tally: EMPTY_TALLY });
+      b.update(stateRef, { phase: 'listening', discussion: null });
+      await b.commit();
+    } else {
+      await updateDoc(stateRef, { phase: 'result', discussion: null });
+    }
+  });
+
+  const startRevote = (cid: string) => guard(async () => {
+    if (!stateRef) return;
+    const c = d.causeways.find((x) => x.id === cid);
+    if (!c) return;
+    const b = writeBatch(db);
+    b.update(doc(db, gPath, 'causeways', cid), { status: 'returning', previousStatus: c.status });
+    b.update(stateRef, { phase: 'discussion', causewayId: cid, actionDone: true, lastAction: { kind: 'revote', id: cid },
+      discussion: { key: 'revote', text: Q.revote, then: 'listen' }, latestDiscussion: { text: Q.revote, at: Date.now() } });
+    await b.commit();
+    setPanel({ kind: 'turn' });
+  });
+
+  const nextTurn = (passing = false) => guard(async () => {
+    if (!stateRef || !st) return;
+    const ord = st.order;
+    const i = Math.max(0, ord.indexOf(st.currentUid || ''));
+    let next = st.currentUid; let wrapped = false;
+    for (let k = 1; k <= ord.length; k++) {
+      const j = (i + k) % ord.length;
+      if (j <= i) wrapped = true;
+      if (onlineIds.has(ord[j]) && (ord[j] !== st.currentUid || ord.length === 1)) { next = ord[j]; break; }
+    }
+    const b = writeBatch(db);
+    b.update(stateRef, { currentUid: next, phase: 'turn', actionDone: false, lastAction: null, causewayId: null, discussion: null, resultFor: null });
+    if (wrapped && !firstRoundDone && !demo && group) b.update(doc(db, coursePath, 'groups', group.id), { firstRoundDone: true });
+    await b.commit();
+    setNotice(passing ? '' : '');
+    setPanel({ kind: 'turn' });
+  });
+
+  const doRelayout = () => guard(async () => {
+    if (!stateRef) return;
+    const prev: Record<string, { x: number; y: number }> = {};
+    d.pois.forEach((p) => { prev[p.id] = { x: p.x, y: p.y }; });
+    const pos = await relayout(d.pois.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y })), d.causeways.map((c) => ({ id: c.id, from: c.from, to: c.to })));
+    const b = writeBatch(db);
+    Object.entries(pos).forEach(([id, xy]) => b.update(doc(db, gPath, 'pois', id), xy));
+    b.update(stateRef, { relayout: { byUid: uid, at: Date.now(), previous: prev } });
+    await b.commit();
+    setNotice('המפה סודרה מחדש.');
+  });
+  const undoRelayout = () => guard(async () => {
+    if (!st?.relayout || !stateRef) return;
+    const b = writeBatch(db);
+    Object.entries(st.relayout.previous).forEach(([id, xy]) => { if (d.pois.some((p) => p.id === id)) b.update(doc(db, gPath, 'pois', id), xy); });
+    b.update(stateRef, { relayout: null });
+    await b.commit();
+    setNotice('');
+  });
+
+  const onDragEnd = (id: string, x: number, y: number) => { if (canArrange) updateDoc(doc(db, gPath, 'pois', id), { x, y }).catch(() => {}); };
+
+  // ---------- pieces ----------
+  const selected = selectedPoi ? d.pois.find((p) => p.id === selectedPoi) : null;
+  const loopsOf = (pid: string) => loops.filter((l) => l.ids.includes(pid));
+  const shownLoop = loopShown !== null && selected ? loopsOf(selected.id)[loopShown] : null;
+
+  const turnTitle = !sessionOk ? 'אין תור כרגע' : isMyTurn ? 'התור שלך' : `התור של ${nameOf(st!.currentUid)}`;
+  const nextNames = (() => {
+    if (!sessionOk) return [];
+    const i = order.indexOf(st!.currentUid || '');
+    const rest = [...order.slice(i + 1), ...order.slice(0, Math.max(0, i))].filter((id) => onlineIds.has(id));
+    return rest.slice(0, 2).map(nameOf);
+  })();
+
+  const discussionCard = st?.discussion && sessionOk ? (
+    <section role="dialog" aria-labelledby="q1" style={{ position: 'absolute', left: '50%', top: 14, transform: 'translateX(-50%)', width: 420, maxWidth: 'calc(100% - 28px)', zIndex: 20,
+      background: 'var(--lilac)', border: '1.5px solid var(--purple-border)', borderRadius: 8, boxShadow: '0 8px 24px rgba(29,62,69,0.14)', padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--purple)' }}>שאלה לדיון · לכל הקבוצה</span>
+      <strong id="q1" style={{ fontSize: 18, lineHeight: 1.4, fontWeight: 600, color: 'var(--purple)' }}>{st.discussion.text}</strong>
+      <span style={{ fontSize: 14 }}>מדברים על זה בזום, ואז:</span>
+      <button className="btn" style={{ alignSelf: 'flex-start' }} disabled={!connected || busy} onClick={discussed}>דיברנו על זה</button>
+      <span className="muted small">לחיצה אחת מספיקה לכל הקבוצה.</span>
+    </section>
+  ) : null;
+
+  const resultProposal = st?.resultFor ? d.causeways.find((c) => c.id === st.resultFor) : null;
+
+  const panelBody = () => {
+    if (!playOpen) return <PausedPanel paused={course?.groupPlay === 'paused'} />;
+    if (!connected) return <div className="card" style={{ gap: 6 }}><strong className="error">אין חיבור</strong><span className="small">הצבעה · לא בלי חיבור</span></div>;
+    if (inFocus && proposal) {
+      if (st!.phase === 'listening') return <ListenPanel c={proposal} isProposer={isProposer} poiName={poiName} proposerName={proposal.proposerName} onOpen={openVote} onCancel={cancelProposal} busy={busy} />;
+      if (isProposer) return <WaitPanel c={proposal} poiName={poiName} onClose={() => setConfirmClose(true)} />;
+      return <VotePanel c={proposal} poiName={poiName} onVote={castVote} busy={busy} onHelp={setHelp} uid={uid} gPath={gPath} />;
+    }
+    if (panel.kind === 'poi' && selected) {
+      const outs = d.causeways.filter((c) => c.from === selected.id && c.status !== 'parked').length;
+      const ins = d.causeways.filter((c) => c.to === selected.id && c.status !== 'parked').length;
+      const ls = loopsOf(selected.id);
+      return (
+        <section className="card" style={{ gap: 6, fontSize: 13, boxShadow: '0 0 0 2px var(--ink)' }} aria-label="פרטי נקודת עניין">
+          <strong style={{ fontSize: 16, color: 'var(--ink)' }}>{selected.name}</strong>
+          {selected.explanation && <span>{selected.explanation}</span>}
+          {selected.desiredDirection && <span className="row" style={{ gap: 6 }}><DirSwatch dir={selected.desiredDirection} />כיוון רצוי: {DIR_HE[selected.desiredDirection]}</span>}
+          <span>{selected.tags?.length ? `תגית: ${selected.tags.join(', ')} · ` : ''}של: {selected.ownerName}</span>
+          <span>{outs} קשרים יוצאים · {ins} נכנסים</span>
+          {stars.has(selected.id) && <span>כוכב: לפחות שני קשרים סיבתיים נכנסים.</span>}
+          {ls.length > 0 && <>
+            <span>חלק מ־{ls.length} לולאות <button className="link-btn" onClick={() => setHelp('loop')} aria-label="מה זו לולאה?">?</button></span>
+            {ls.map((l, i) => (
+              <button key={i} className="btn quiet" style={{ justifyContent: 'flex-start', ...(loopShown === i ? { borderColor: 'var(--loop)', borderWidth: 2 } : {}) }}
+                aria-pressed={loopShown === i} onClick={() => setLoopShown(loopShown === i ? null : i)}>
+                לולאה {i + 1} · {loopTypeHe(l.type)} · {l.ids.length} נקודות
+              </button>
+            ))}
+          </>}
+          {canAct && firstRoundDone && <div className="row">
+            <button className="btn quiet" onClick={() => setPanel({ kind: 'newCause', preset: { from: selected.id } })}>קשר סיבתי יוצא</button>
+            <button className="btn quiet" onClick={() => setPanel({ kind: 'newCause', preset: { to: selected.id } })}>קשר סיבתי נכנס</button>
+          </div>}
+          <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => { setSelectedPoi(null); setLoopShown(null); setPanel({ kind: 'turn' }); }}>סגירה</button>
+        </section>
+      );
+    }
+    if (panel.kind === 'edge') {
+      const c = d.causeways.find((x) => x.id === panel.id);
+      if (c) return <EdgeDetails c={c} poiName={poiName} onClose={() => setPanel({ kind: 'turn' })} onHelp={setHelp} />;
+    }
+    if (panel.kind === 'addPoi' && canAct) return (
+      <section className="card" style={{ gap: 8, fontSize: 13 }}>
+        <strong>נקודות העניין שלי ({myReadyPois.length})</strong>
+        {myReadyPois.length === 0 && <span>כל נקודות העניין שלך כבר במפה. אפשר לכתוב חדשה.</span>}
+        {myReadyPois.map((p) => (
+          <div key={p.id} className="row between" style={{ gap: 6 }}>
+            <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{p.name}</span>
+            <button className="btn quiet" disabled={busy} onClick={() => addPoi(p.id)}>הוספה למפה</button>
+          </div>
+        ))}
+        <Link className="btn quiet" to="/me/poi/new">+ נקודת עניין חדשה</Link>
+        <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setPanel({ kind: 'turn' })}>חזרה</button>
+      </section>
+    );
+    if (panel.kind === 'addCause' && canAct) return (
+      <section className="card" style={{ gap: 8, fontSize: 13 }}>
+        <strong>הקשרים הסיבתיים שלי</strong>
+        {drafts.map((c) => {
+          const from = resolveEnd(c.from); const to = resolveEnd(c.to);
+          const missing = !from ? c.from : !to ? c.to : null;
+          const missingZone = missing?.kind === 'zone' ? d.myPois.find((p) => p.id === missing.id) : null;
+          const fn = from ? poiName(from) : (c.from?.kind === 'zone' ? d.myPois.find((p) => p.id === c.from!.id)?.name : '') || '';
+          const tn = to ? poiName(to) : (c.to?.kind === 'zone' ? d.myPois.find((p) => p.id === c.to!.id)?.name : '') || '';
+          return (
+            <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 4, borderTop: '1px solid var(--divider)', paddingTop: 6 }}>
+              <span className="row" style={{ gap: 6, fontWeight: 600, color: 'var(--ink)' }}><SignBadge sign={c.sign} /><span><Sentence from={fn} to={tn} sign={c.sign} /></span></span>
+              {from && to ? <>
+                <span className="muted small">מוכן: שתי נקודות העניין במפה.</span>
+                <button className="btn quiet" onClick={() => setPanel({ kind: 'newCause', preset: { from, to, sign: c.sign, why: c.why, zoneId: c.id } })}>הוספה למפה</button>
+              </> : <>
+                <span className="muted small">מחכה ל״{missingZone?.name || ''}״, שעוד לא במפה.</span>
+                {missingZone && !myOnMapIds.has(missingZone.id) && <button className="btn quiet" disabled={busy} onClick={() => addPoi(missingZone.id)}>קודם: הוספת ״{missingZone.name}״ למפה</button>}
+              </>}
+            </div>
+          );
+        })}
+        <button className="btn quiet" onClick={() => setPanel({ kind: 'newCause' })}>+ קשר סיבתי חדש</button>
+        <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setPanel({ kind: 'turn' })}>חזרה</button>
+      </section>
+    );
+    if (panel.kind === 'newCause' && canAct) return (
+      <NewCausePanel pois={d.pois} preset={panel.preset} onCancel={() => setPanel({ kind: 'turn' })} onHelp={setHelp} busy={busy}
+        existing={d.causeways} loopCheck={(f, t, sg) => loopClosedBy(gnodes, gedges, f, t, sg)} onSubmit={propose} />
+    );
+    if (panel.kind === 'revote' && canAct) return (
+      <section className="card" style={{ gap: 8, fontSize: 13 }}>
+        <strong>להצבעה חוזרת: בהמתנה ({revotable.filter((c) => c.status === 'parked').length}) · בערפל ({revotable.filter((c) => c.status === 'fog').length})</strong>
+        {revotable.map((c) => (
+          <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 4, borderTop: '1px solid var(--divider)', paddingTop: 6 }}>
+            <span className="row" style={{ gap: 6 }}><SignBadge sign={c.sign} /><span><Sentence from={poiName(c.from)} to={poiName(c.to)} sign={c.sign} /></span></span>
+            <span className="muted small">{STATUS_HE[c.status]}</span>
+            <button className="btn quiet" disabled={busy} onClick={() => startRevote(c.id)}>הצבעה חוזרת</button>
+          </div>
+        ))}
+        <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setPanel({ kind: 'turn' })}>חזרה</button>
+      </section>
+    );
+    return null;
+  };
+
+  const turnCard = (
+    <section aria-label="התור" style={{ border: isMyTurn ? '2px solid var(--action)' : '1.5px solid var(--purple-border)', borderRadius: 8,
+      background: isMyTurn ? 'var(--mint)' : 'var(--lilac)', padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <span style={{ fontSize: 19, fontWeight: 700, color: 'var(--ink)' }}>{turnTitle}</span>
+      {sessionOk && !currentOnline && !isMyTurn && st!.currentUid && <span className="error small">אין חיבור</span>}
+      {sessionOk && nextNames.length > 0 && <span className="small" style={{ color: 'var(--text-2)' }}>התור הבא: {nextNames[0]}{nextNames[1] ? ` · ואז: ${nextNames[1]}` : ''}</span>}
+      {!sessionOk && <span className="small">כשבניית המפה תיפתח, התור יתחיל ממי שנמצא.</span>}
+      {isMyTurn && playOpen && st!.phase === 'turn' && !st!.actionDone && <>
+        {!firstRoundDone && <span className="small">סבב ראשון: נקודת עניין אחת לכל מי שכאן.</span>}
+        <TurnBtn onClick={() => setPanel({ kind: 'addPoi' })} disabled={!connected}>+ נקודת עניין · {myReadyPois.length} מוכנות</TurnBtn>
+        <TurnBtn onClick={() => setPanel({ kind: 'addCause' })} disabled={!firstRoundDone || !connected}>{firstRoundDone ? `+ קשר סיבתי · ${readyDrafts.length} מוכן` : '+ קשר סיבתי · אחרי הסבב הראשון'}</TurnBtn>
+        <TurnBtn onClick={() => setPanel({ kind: 'revote' })} disabled={!firstRoundDone || revotable.length === 0 || !connected}>הצבעה חוזרת · {revotable.length} קשרים</TurnBtn>
+        <TurnBtn onClick={() => setConfirmEndEmpty(true)} quiet>סיימתי</TurnBtn>
+      </>}
+      {isMyTurn && playOpen && (st!.phase === 'result' || (st!.phase === 'turn' && st!.actionDone)) && <>
+        {notice && <span className="small" role="status" style={{ fontWeight: 700, color: 'var(--ink)' }}>{notice}</span>}
+        <span className="small">בכל תור פעולה אחת.</span>
+        <TurnBtn disabled>+ נקודת עניין · בתור הבא</TurnBtn>
+        <TurnBtn disabled>+ קשר סיבתי · בתור הבא</TurnBtn>
+        <button className="btn" onClick={() => nextTurn()} disabled={busy || !connected}>סיימתי</button>
+        {st!.phase === 'turn' && st!.lastAction?.kind === 'poi' && <button className="link-btn" onClick={undoAction}>ביטול ההוספה</button>}
+      </>}
+      {isMyTurn && st!.phase === 'discussion' && <button className="btn" disabled style={{ fontWeight: 400 }}>סיימתי · אחרי השאלה לדיון</button>}
+      {!isMyTurn && sessionOk && st!.phase === 'turn' && currentOnline && <span className="small">מחכים לפעולה של {nameOf(st!.currentUid)}.</span>}
+      {!isMyTurn && sessionOk && !currentOnline && st!.currentUid && playOpen && <>
+        <span className="small">החיבור של {nameOf(st!.currentUid)} נותק. אפשר לחכות שהחיבור יחזור, או להעביר את התור הלאה. בסבב הבא התור יגיע שוב ל{nameOf(st!.currentUid)}.</span>
+        <button className="btn secondary" onClick={() => nextTurn(true)} disabled={busy}>העברת התור הלאה</button>
+      </>}
+      <span className="small" style={{ color: 'var(--text-2)' }}>נמצאים עכשיו: {present.length || onlineIds.size}</span>
+    </section>
+  );
+
+  const resultCard = resultProposal?.lastResult && (st?.phase === 'result' || st?.phase === 'discussion') ? (
+    <section className="card" style={{ gap: 4, fontSize: 13 }} role="status">
+      <strong style={{ fontSize: 17, color: 'var(--ink)' }}>{OUTCOME_HE[resultProposal.lastResult.outcome].head}</strong>
+      <span>{OUTCOME_HE[resultProposal.lastResult.outcome].line}</span>
+      <span>השתכנעתי: {resultProposal.lastResult.yes} · לא השתכנעתי: {resultProposal.lastResult.no} · עוד לא הכרעתי: {resultProposal.lastResult.undecided}</span>
+      <span>על מה זה מבוסס: ניסיון אישי: {resultProposal.lastResult.personal} · ראיה חיצונית: {resultProposal.lastResult.external}</span>
+      <span className="muted small">רואים כמה, לא מי.</span>
+    </section>
+  ) : null;
+
+  const statusLine = !connected ? <span className="status-line offline" role="alert"><span className="dot" />אין חיבור</span>
+    : <span className="status-line"><span className="dot" />{d.synced ? 'נשמר' : 'שומרים…'}</span>;
+
+  const toolbar = (
+    <div className="row between" style={{ height: 40 }}>
+      <div role="group" aria-label="מפה או רשימה" className="row" style={{ gap: 0, border: '1px solid var(--ink)', borderRadius: 4, overflow: 'hidden' }}>
+        {(['map', 'list'] as const).map((v) => (
+          <button key={v} aria-pressed={view === v} onClick={() => setView(v)} style={{ height: 34, padding: '0 14px', border: 0, cursor: 'pointer', fontWeight: view === v ? 700 : 400,
+            background: view === v ? 'var(--action)' : 'var(--surface)', color: view === v ? '#fff' : 'var(--text)' }}>{v === 'map' ? 'מפה' : 'רשימה'}</button>
+        ))}
+      </div>
+      <div role="group" aria-label="גודל ותצוגה" className="row" style={{ gap: 4 }}>
+        <ToolBtn label="הגדלה" onClick={() => canvas.current?.zoomIn()}>+</ToolBtn>
+        <ToolBtn label="הקטנה" onClick={() => canvas.current?.zoomOut()}>−</ToolBtn>
+        <ToolBtn title="הצגת כל המפה במסך אחד" onClick={() => canvas.current?.fit()}>כל המפה</ToolBtn>
+        <ToolBtn title={canArrange ? undefined : 'רק בתור שלך · לא בזמן הצבעה'} disabled={!canArrange || busy || d.pois.length < 2} onClick={doRelayout}>סידור המפה</ToolBtn>
+        <ToolBtn onClick={() => setFull(true)}>מסך מלא</ToolBtn>
+        <ToolBtn label="מקרא" onClick={() => setLegend(true)}>?</ToolBtn>
+      </div>
+    </div>
+  );
+
+  const mapArea = (
+    <div style={{ position: 'relative', flex: 1, minHeight: 0, border: full ? 0 : '1px solid var(--divider)', borderRadius: full ? 0 : 8, background: 'var(--cream)', overflow: 'hidden' }}>
+      <a href="#list-view" className="sr-only" onClick={() => setView('list')}>מעבר לתצוגת רשימה</a>
+      {view === 'map' ? <>
+        <MapCanvas ref={canvas} pois={d.pois.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y, dir: p.desiredDirection }))}
+          edges={visibleEdges.concat(proposal && (proposal.status === 'listening' || proposal.status === 'voting') && !visibleEdges.includes(proposal) ? [proposal] : [])
+            .map((c) => ({ id: c.id, from: c.from, to: c.to, sign: c.sign, status: c.status, thick: c.hasExternal }))}
+          starred={stars} selectedPoi={selectedPoi} loop={shownLoop ? { nodes: shownLoop.ids, edges: shownLoop.edgeIds } : null}
+          proposedEdge={inFocus && proposal ? proposal.id : null} canDrag={canArrange && !busy} faded={!connected}
+          onSelectPoi={(id) => { setSelectedPoi(id); setLoopShown(null); setPanel(id ? { kind: 'poi', id } : { kind: 'turn' }); setPanelOpen(true); }}
+          onSelectEdge={(id) => { setSelectedPoi(null); setPanel({ kind: 'edge', id }); setPanelOpen(true); }}
+          onDragEnd={onDragEnd} />
+        {/* keyboard and screen-reader mirror of the map (spec 9) */}
+        <ul className="sr-only">
+          {d.pois.map((p) => <li key={p.id}><button onClick={() => { setSelectedPoi(p.id); setPanel({ kind: 'poi', id: p.id }); }}>{p.name}{p.desiredDirection && p.desiredDirection !== 'depends' ? ` · ${DIR_HE[p.desiredDirection]}` : ''}</button></li>)}
+          {visibleEdges.map((c) => <li key={c.id}><button onClick={() => setPanel({ kind: 'edge', id: c.id })}>{sentenceText(poiName(c.from), poiName(c.to), c.sign)} ראיות: {c.hasExternal ? 'ראיה חיצונית' : 'ניסיון אישי'}{c.status === 'fog' ? ', ערפל' : ''}</button></li>)}
+        </ul>
+        {d.pois.length === 0 && (
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 24 }}>
+            <div><h2>המפה עוד ריקה</h2><p className="muted">כאן תיבנה המפה של הקבוצה. כל נקודת עניין שתתווסף תופיע כאן, אצל כל הקבוצה.</p></div>
+          </div>
+        )}
+        {shownLoop && selected && (
+          <div role="status" style={{ position: 'absolute', right: 10, top: 10, background: '#fff', border: '1.5px solid var(--loop)', borderRadius: 8, padding: '6px 10px', fontSize: 13, fontWeight: 600, color: 'var(--ink)', maxWidth: '70%' }}>
+            לולאה {(loopShown ?? 0) + 1} · {loopTypeHe(shownLoop.type)}: {shownLoop.ids.map(poiName).map((n, i) => <span key={i}><bdi>{n}</bdi>{i < shownLoop.ids.length - 1 ? ', ' : ''}</span>)} וחוזר ל<bdi>{poiName(shownLoop.ids[0])}</bdi>
+          </div>
+        )}
+        {inFocus && proposal && st!.phase === 'listening' && !isProposer && (
+          <div role="status" style={{ position: 'absolute', right: 10, top: 10, background: '#fff', borderRadius: 8, boxShadow: 'var(--shadow-float)', padding: '6px 12px', fontWeight: 700, color: 'var(--ink)' }}>
+            מקשיבים · ההסבר של {proposal.proposerName} בזום
+          </div>
+        )}
+      </> : <ListView pois={d.pois} causeways={d.causeways} poiName={poiName} onDetails={(id) => setPanel({ kind: 'edge', id })} />}
+      {discussionCard}
+      {!connected && (
+        <div role="alert" style={{ position: 'absolute', right: 10, top: 10, left: 10, background: '#fff', border: '2px solid var(--alert)', borderRadius: 8, padding: '10px 14px', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', zIndex: 30 }}>
+          <strong style={{ color: 'var(--alert)' }}>החיבור נותק. מנסים להתחבר שוב…</strong>
+          <span style={{ flex: 1, fontSize: 14 }}>כל מה שנשמר לפני הניתוק נשאר במפה. כשהחיבור יחזור, המפה תתעדכן לבד.</span>
+          <button className="btn quiet" onClick={() => window.location.reload()}>ניסיון נוסף</button>
+        </div>
+      )}
+      {backOnline && <div role="status" style={{ position: 'absolute', bottom: 12, right: 12, background: '#fff', borderRadius: 8, boxShadow: 'var(--shadow-float)', padding: '6px 12px' }}>החיבור חזר. המפה מעודכנת.</div>}
+      {st?.relayout && notice === 'המפה סודרה מחדש.' && (
+        <div role="status" style={{ position: 'absolute', bottom: 12, left: 12, background: '#fff', borderRadius: 8, boxShadow: 'var(--shadow-float)', padding: '6px 12px', display: 'flex', gap: 10, alignItems: 'center' }}>
+          המפה סודרה מחדש.
+          {st.relayout.byUid === uid && <button className="link-btn" onClick={undoRelayout}>ביטול</button>}
+          <button className="link-btn" onClick={() => setNotice('')} aria-label="סגירה">×</button>
+        </div>
+      )}
+    </div>
+  );
+
+  // ---------- full screen ----------
+  if (full) {
+    return (
+      <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', background: 'var(--paper)' }} onKeyDown={(e) => { if (e.key === 'Escape') setFull(false); }}>
+        <div className="row between" style={{ height: 36, padding: '0 14px', borderBottom: '1px solid var(--divider)', fontSize: 14 }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><strong style={{ color: 'var(--text-2)' }}>שאלת החקר:</strong> {group?.question}</span>
+          <button className="btn quiet" autoFocus onClick={() => setFull(false)}>יציאה ממסך מלא</button>
+        </div>
+        <div style={{ position: 'relative', flex: 1 }}>
+          {mapArea}
+          <div style={{ position: 'absolute', right: 14, top: 14, width: 230, boxShadow: 'var(--shadow-float)', borderRadius: 8 }}>{turnCard}</div>
+          <div style={{ position: 'absolute', left: 14, top: 14 }} className="row">
+            <ToolBtn label="הגדלה" onClick={() => canvas.current?.zoomIn()}>+</ToolBtn>
+            <ToolBtn label="הקטנה" onClick={() => canvas.current?.zoomOut()}>−</ToolBtn>
+            <ToolBtn label="מקרא" onClick={() => setLegend(true)}>?</ToolBtn>
+          </div>
+        </div>
+        {legend && <Legend onClose={() => setLegend(false)} onHelp={(h) => { setLegend(false); setHelp(h); }} />}
+      </div>
+    );
+  }
+
+  return (
+    <MapShell title={group?.question || ''} status={statusLine} demo={demo}>
+      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        <aside id="panel" style={{ flex: panelOpen ? '0 0 230px' : '0 0 44px', width: panelOpen ? 230 : 44, borderLeft: '1px solid var(--divider)', background: 'var(--surface)', padding: 10, display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto' }}>
+          <button className="btn quiet" aria-expanded={panelOpen} aria-controls="panel" style={{ alignSelf: 'flex-start', minHeight: 32 }} onClick={() => setPanelOpen(!panelOpen)}>{panelOpen ? 'צמצום ›' : '‹'}</button>
+          {panelOpen && <>
+            {playOpen && turnCard}
+            {resultCard}
+            {panelBody()}
+            {!inFocus && panel.kind === 'turn' && revotable.length > 0 && (
+              <section className="card" style={{ gap: 4, fontSize: 13 }}><strong>להצבעה חוזרת ({revotable.length})</strong>
+                <span>בהמתנה: {revotable.filter((c) => c.status === 'parked').length} · בערפל: {revotable.filter((c) => c.status === 'fog').length}</span></section>
+            )}
+          </>}
+        </aside>
+        <section style={{ flex: 1, minWidth: 0, padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {toolbar}
+          {mapArea}
+        </section>
+      </div>
+      {legend && <Legend onClose={() => setLegend(false)} onHelp={(h) => { setLegend(false); setHelp(h); }} />}
+      {help && <HelpCard id={help} onClose={() => setHelp(null)} />}
+      {confirmEndEmpty && (
+        <Dialog title="לסיים את התור בלי להוסיף?" onClose={() => setConfirmEndEmpty(false)}>
+          <div className="row"><button className="btn" onClick={() => { setConfirmEndEmpty(false); nextTurn(); }}>סיום התור</button><button className="btn quiet" onClick={() => setConfirmEndEmpty(false)}>חזרה</button></div>
+        </Dialog>
+      )}
+      {confirmClose && (
+        <Dialog title="לסגור עכשיו?" onClose={() => setConfirmClose(false)}>
+          <p>קול שחסר ייספר כ״עוד לא הכרעתי״.</p>
+          <div className="row"><button className="btn" onClick={() => { setConfirmClose(false); closeVote(); }}>סגירה</button><button className="btn quiet" onClick={() => setConfirmClose(false)}>חזרה</button></div>
+        </Dialog>
+      )}
+      <div aria-live="polite" className="sr-only">{turnTitle}. {st?.phase === 'voting' ? 'נפתחה הצבעה.' : ''} {st?.discussion?.text || ''}</div>
+    </MapShell>
+  );
+}
+
+// ---------- small parts ----------
+function MapShell({ children, title, status, demo }: { children: React.ReactNode; title: string; status?: React.ReactNode; demo?: boolean }) {
+  const { isInstructor } = useSession();
+  return (
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <header className="topbar" style={{ height: 48, padding: '0 16px', gap: 14 }}>
+        <Link to="/" className="brand" style={{ fontSize: 16, whiteSpace: 'nowrap' }}><Mark />מיפוי ידע אסטרטגי</Link>
+        <nav className="nav" aria-label="ניווט" style={{ fontSize: 14, whiteSpace: 'nowrap' }}>
+          {isInstructor ? <NavLink to="/admin">ניהול</NavLink> : <>
+            <NavLink to="/group">דף הקבוצה</NavLink><NavLink to="/me">האזור האישי</NavLink><NavLink to="/map">המפה</NavLink><span aria-disabled="true">הדוח</span>
+          </>}
+        </nav>
+        <span style={{ flex: 1, minWidth: 0, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {title && <><strong style={{ color: 'var(--text-2)' }}>שאלת החקר:</strong> {title}</>}
+        </span>
+        {status}
+      </header>
+      {demo && <div style={{ background: 'var(--sand)', padding: '6px 16px', fontWeight: 700, color: 'var(--ink)', fontSize: 14 }}>מפת תרגול · כאן מתאמנים. שום דבר לא נשמר בקבוצה.</div>}
+      {children}
+    </div>
+  );
+}
+
+function TurnBtn({ children, onClick, disabled, quiet }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; quiet?: boolean }) {
+  return (
+    <button onClick={onClick} disabled={disabled} style={{ minHeight: 44, width: '100%', padding: '0 10px', borderRadius: 4, textAlign: 'right', cursor: disabled ? 'default' : 'pointer',
+      border: disabled ? '1px solid var(--divider)' : '1.5px solid var(--action)', background: disabled ? 'var(--sand)' : 'var(--surface)', color: disabled ? 'var(--faded-text)' : 'var(--action)',
+      fontWeight: quiet ? 400 : 700, fontSize: 14 }}>{children}</button>
+  );
+}
+
+function ToolBtn({ children, onClick, disabled, label, title }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; label?: string; title?: string }) {
+  return <button className="btn quiet" style={{ minHeight: 36, minWidth: 36, padding: '0 9px', fontSize: 13 }} aria-label={label} title={title} disabled={disabled} onClick={onClick}>{children}</button>;
+}
+
+function DirSwatch({ dir }: { dir: 'up' | 'down' | 'depends' }) {
+  if (dir === 'depends') return null;
+  return <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 4, background: dir === 'up' ? 'var(--plus-tint)' : 'var(--minus-tint)', boxShadow: `inset 0 0 0 1.5px ${dir === 'up' ? 'var(--plus)' : 'var(--minus)'}` }} />;
+}
+
+function PausedPanel({ paused }: { paused: boolean }) {
+  return (
+    <section className="card" style={{ gap: 6 }}>
+      <strong style={{ color: 'var(--ink)' }}>{paused ? 'בניית המפה מושהית כרגע' : 'בניית המפה עוד לא נפתחה היום'}</strong>
+      <span className="small">המפה שמורה בדיוק איפה שעצרנו. אפשר לעבור עליה, אבל לא לשנות.</span>
+      <Link className="btn secondary" to="/me">המשך באזור האישי</Link>
+    </section>
+  );
+}
+
+function ProposalBlock({ c, poiName, title }: { c: MapCauseway; poiName: (id: string) => string; title: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span className="small" style={{ fontWeight: 700, color: 'var(--text-2)' }}>{title}</span>
+      <span className="row" style={{ gap: 6, fontWeight: 700, color: 'var(--ink)' }}><SignBadge sign={c.sign} /><span><Sentence from={poiName(c.from)} to={poiName(c.to)} sign={c.sign} /></span></span>
+      {c.why && <span className="small">למה: {c.why}</span>}
+      <span className="small">על מה זה מבוסס: {evidenceHe(c.proposerEvidence)}{c.proposerEvidence?.link ? <> · <a href={c.proposerEvidence.link} target="_blank" rel="noreferrer">קישור</a></> : ''}{c.proposerEvidence?.note ? ` · ${c.proposerEvidence.note}` : ''}</span>
+    </div>
+  );
+}
+
+function ListenPanel({ c, isProposer, poiName, proposerName, onOpen, onCancel, busy }: { c: MapCauseway; isProposer: boolean; poiName: (id: string) => string; proposerName: string; onOpen: () => void; onCancel: () => void; busy: boolean }) {
+  return (
+    <section className="card" style={{ gap: 8, fontSize: 13 }}>
+      <ProposalBlock c={c} poiName={poiName} title={isProposer ? 'ההצעה שלך' : `ההצעה של ${proposerName}`} />
+      {isProposer ? <>
+        <span>תורך להסביר בזום: למה זה ככה? כשכל הקבוצה שמעה ושאלה, פותחים את ההצבעה.</span>
+        <button className="btn" disabled={busy} onClick={onOpen}>פתיחת ההצבעה</button>
+        <button className="link-btn" onClick={onCancel}>ביטול ההצעה</button>
+      </> : <span>ההצבעה תיפתח אחרי ההסבר.</span>}
+    </section>
+  );
+}
+
+function WaitPanel({ c, poiName, onClose }: { c: MapCauseway; poiName: (id: string) => string; onClose: () => void }) {
+  const t = c.tally || EMPTY_TALLY;
+  const got = t.yes + t.no + t.undecided;
+  return (
+    <section className="card" style={{ gap: 8, fontSize: 13 }}>
+      <ProposalBlock c={c} poiName={poiName} title="ההצעה שלך בהצבעה" />
+      <strong role="status">קולות שהגיעו: {got} מתוך {t.voters}</strong>
+      {got < t.voters && <span>חסרים עוד קולות. אפשר לבדוק בזום אם צריך עוד רגע.</span>}
+      <button className="btn secondary" onClick={onClose}>סגירת ההצבעה</button>
+    </section>
+  );
+}
+
+function EvidencePicker({ value, onChange, idp }: { value: Evidence | null; onChange: (e: Evidence) => void; idp: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <label className="field" htmlFor={`${idp}-ev`} style={{ fontSize: 13 }}>
+        <select id={`${idp}-ev`} value={value ? (value.kind === 'personal' ? 'personal' : value.source || 'public') : ''}
+          onChange={(e) => { const v = e.target.value; if (v === 'personal') onChange({ kind: 'personal' }); else if (v) onChange({ kind: 'external', source: v as Evidence['source'], link: value?.link, note: value?.note }); }}>
+          <option value="">בחירה…</option>
+          <option value="personal">ניסיון אישי</option>
+          <optgroup label="ראיה חיצונית">
+            <option value="public">מקור ציבורי</option><option value="academic">מחקר אקדמי</option><option value="ourData">נתונים שאספנו</option>
+          </optgroup>
+        </select>
+      </label>
+      {value?.kind === 'external' && <>
+        <label className="field" style={{ fontSize: 13 }}>קישור (לא חובה)<input dir="ltr" value={value.link || ''} onChange={(e) => onChange({ ...value, link: e.target.value })} /></label>
+        <label className="field" style={{ fontSize: 13 }}>או הערה קצרה<input value={value.note || ''} onChange={(e) => onChange({ ...value, note: e.target.value })} /></label>
+      </>}
+    </div>
+  );
+}
+
+function VotePanel({ c, poiName, onVote, busy, onHelp, uid, gPath }: { c: MapCauseway; poiName: (id: string) => string; onVote: (d: 'yes' | 'no' | 'undecided', e: Evidence) => void; busy: boolean; onHelp: (h: keyof typeof HELP) => void; uid: string; gPath: string }) {
+  const [ev, setEv] = useState<Evidence | null>(null);
+  const [dec, setDec] = useState<'yes' | 'no' | 'undecided' | null>(null);
+  const [sent, setSent] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    getDoc(doc(db, gPath, 'causeways', c.id, 'votes', uid)).then((s) => {
+      if (s.exists() && s.data().round === c.round) { setSent(true); setDec(s.data().decision); setEv(s.data().evidence); }
+    }).catch(() => {});
+  }, [c.id, c.round]); // eslint-disable-line react-hooks/exhaustive-deps
+  const t = c.tally || EMPTY_TALLY;
+  const submit = () => {
+    if (!ev) { setErr('חסר: על מה זה מבוסס.'); return; }
+    if (ev.kind === 'external' && !ev.link && !ev.note) { setErr('לראיה חיצונית צריך קישור או הערה קצרה.'); return; }
+    if (!dec) { setErr('חסרה ההחלטה שלך.'); return; }
+    setErr(''); onVote(dec, ev); setSent(true); setEditing(false);
+  };
+  return (
+    <section className="card" style={{ gap: 8, fontSize: 13 }} aria-label="הצבעה">
+      <strong style={{ fontSize: 16, color: 'var(--ink)' }}>הצבעה <button className="link-btn" onClick={() => onHelp('vote')} aria-label="איך מצביעים?">?</button></strong>
+      <ProposalBlock c={c} poiName={poiName} title={`ההצעה של ${c.proposerName}`} />
+      {sent && !editing ? <>
+        <span role="status">ההצבעה שלך נשלחה. אפשר לשנות עד הקול האחרון.</span>
+        <button className="btn quiet" onClick={() => setEditing(true)}>שינוי</button>
+      </> : <>
+        <span style={{ fontWeight: 700 }}>1. על מה ההחלטה שלי מבוססת? <button className="link-btn" onClick={() => onHelp('evidence')} aria-label="על מה זה מבוסס?">?</button></span>
+        <EvidencePicker value={ev} onChange={setEv} idp="vote" />
+        <span style={{ fontWeight: 700 }}>2. ההחלטה שלי</span>
+        <div role="radiogroup" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {([['yes', 'השתכנעתי'], ['no', 'לא השתכנעתי'], ['undecided', 'עוד לא הכרעתי']] as const).map(([k, l]) => (
+            <label key={k} className="row" style={{ gap: 6, cursor: 'pointer' }}><input type="radio" name="decision" checked={dec === k} onChange={() => setDec(k)} />{l}</label>
+          ))}
+        </div>
+        {err && <span className="error" role="alert">{err}</span>}
+        <button className="btn" disabled={busy} onClick={submit}>שליחת ההצבעה</button>
+      </>}
+      <span role="status">קולות שהגיעו: {t.yes + t.no + t.undecided} מתוך {t.voters}</span>
+    </section>
+  );
+}
+
+function NewCausePanel({ pois, preset, onCancel, onSubmit, onHelp, busy, existing, loopCheck }: {
+  pois: MapPoi[]; preset?: { from?: string; to?: string; sign?: Sign; why?: string; zoneId?: string }; onCancel: () => void; busy: boolean;
+  onSubmit: (f: { from: string; to: string; sign: Sign; why: string; evidence: Evidence; zoneId?: string }) => void; onHelp: (h: keyof typeof HELP) => void;
+  existing: MapCauseway[]; loopCheck: (f: string, t: string, s: Sign) => { ids: string[]; type: 'reinforcing' | 'balancing' } | null;
+}) {
+  const [from, setFrom] = useState(preset?.from || '');
+  const [to, setTo] = useState(preset?.to || '');
+  const [sign, setSign] = useState<Sign>(preset?.sign || '+');
+  const [why, setWhy] = useState(preset?.why || '');
+  const [ev, setEv] = useState<Evidence | null>(null);
+  const [err, setErr] = useState('');
+  const sorted = [...pois].sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  const name = (id: string) => pois.find((p) => p.id === id)?.name || '';
+  const dup = from && to && existing.some((c) => c.from === from && c.to === to);
+  const loop = from && to && from !== to ? loopCheck(from, to, sign) : null;
+  const submit = () => {
+    if (!from || !to || from === to) { setErr('קשר סיבתי מחבר שתי נקודות עניין שונות.'); return; }
+    if (dup) { setErr('הקשר הזה כבר במפה.'); return; }
+    if (!ev) { setErr('חסר: על מה זה מבוסס.'); return; }
+    if (ev.kind === 'external' && !ev.link && !ev.note) { setErr('לראיה חיצונית צריך קישור או הערה קצרה.'); return; }
+    if (why.length > 140) { setErr('משפט אחד מספיק, עד 140 תווים.'); return; }
+    onSubmit({ from, to, sign, why: why.trim(), evidence: ev, zoneId: preset?.zoneId });
+  };
+  return (
+    <section className="card" style={{ gap: 8, fontSize: 13 }} aria-label="קשר סיבתי חדש">
+      <strong style={{ fontSize: 15, color: 'var(--ink)' }}>קשר סיבתי חדש</strong>
+      <label className="field" style={{ fontSize: 13 }}>מה משפיע?
+        <select value={from} onChange={(e) => setFrom(e.target.value)}><option value="">בחירה…</option>{sorted.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      <div role="group" aria-label="איך?" className="row" style={{ gap: 6 }}>
+        <span style={{ fontWeight: 600 }}>איך?</span>
+        <button type="button" className="chip" aria-pressed={sign === '+'} onClick={() => setSign('+')}>מגביר</button>
+        <button type="button" className="chip" aria-pressed={sign === '-'} onClick={() => setSign('-')}>מחליש</button>
+      </div>
+      <label className="field" style={{ fontSize: 13 }}>על מה?
+        <select value={to} onChange={(e) => setTo(e.target.value)}><option value="">בחירה…</option>{sorted.filter((p) => p.id !== from).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      {from && to && <span aria-live="polite" className="row" style={{ gap: 6, fontWeight: 700, color: 'var(--ink)' }}><SignBadge sign={sign} /><span><Sentence from={name(from)} to={name(to)} sign={sign} /></span></span>}
+      {dup && <span className="error">הקשר הזה כבר במפה.</span>}
+      {loop && <span style={{ color: 'var(--loop)', fontWeight: 700 }}>הקשר הזה סוגר לולאה {loopTypeHe(loop.type)} של {loop.ids.length} נקודות עניין. אחרי ההוספה אפשר לראות אותה במפה.</span>}
+      <label className="field" style={{ fontSize: 13 }}>למה? (משפט אחד)<textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
+      <span style={{ fontWeight: 600 }}>על מה זה מבוסס? <button className="link-btn" onClick={() => onHelp('evidence')} aria-label="על מה זה מבוסס?">?</button></span>
+      <EvidencePicker value={ev} onChange={setEv} idp="new" />
+      {err && <span className="error" role="alert">{err}</span>}
+      <div className="row"><button className="btn" disabled={busy} onClick={submit}>הוספה למפה</button><button className="link-btn" onClick={onCancel}>ביטול</button></div>
+      <HelpLink id="causeway">מה זה קשר סיבתי טוב?</HelpLink>
+    </section>
+  );
+}
+
+function EdgeDetails({ c, poiName, onClose, onHelp }: { c: MapCauseway; poiName: (id: string) => string; onClose: () => void; onHelp: (h: keyof typeof HELP) => void }) {
+  const r = c.lastResult;
+  return (
+    <section className="card" style={{ gap: 6, fontSize: 13 }} aria-label="פרטי קשר סיבתי">
+      <ProposalBlock c={c} poiName={poiName} title={`ההצעה של ${c.proposerName}`} />
+      <span>מצב: {STATUS_HE[c.status]} {c.status === 'fog' && <button className="link-btn" onClick={() => onHelp('fog')} aria-label="מה זה ערפל?">?</button>}{c.status === 'parked' && <button className="link-btn" onClick={() => onHelp('parked')} aria-label="מה זה קשרים בהמתנה?">?</button>}</span>
+      {r && <span>השתכנעתי: {r.yes} · לא השתכנעתי: {r.no} · עוד לא הכרעתי: {r.undecided}<br />ניסיון אישי: {r.personal} · ראיה חיצונית: {r.external}</span>}
+      <span>{c.hasExternal ? 'קו עבה: יש ראיה חיצונית.' : 'קו רגיל: ניסיון אישי.'}</span>
+      <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={onClose}>סגירה</button>
+    </section>
+  );
+}
+
+function Legend({ onClose, onHelp }: { onClose: () => void; onHelp: (h: keyof typeof HELP) => void }) {
+  return (
+    <Dialog title="מקרא" onClose={onClose}>
+      <span><b style={{ color: 'var(--plus)' }}>קו ירוק</b> עם <b>+</b>: מגביר · <b style={{ color: 'var(--minus)' }}>קו אדום</b> עם <b>−</b>: מחליש</span>
+      <span>קו רגיל: ניסיון אישי · קו עבה: יש ראיה חיצונית. הפרטים בלחיצה על הקשר.</span>
+      <span>קו מקווקו עם <b>?</b>: ערפל, הקבוצה עוד לא הכריעה.</span>
+      <span>כוכב: לפחות שני קשרים סיבתיים נכנסים.</span>
+      <span className="row" style={{ gap: 6 }}><DirSwatch dir="up" /> נקודה ירוקה: נרצה יותר · <DirSwatch dir="down" /> נקודה אדומה: נרצה פחות</span>
+      <span><b>לולאה מעצימה:</b> כל סיבוב מחזק את עצמו. <b>לולאה מאזנת:</b> הלולאה מרסנת את עצמה.</span>
+      <span className="small">עוד הסברים:{' '}
+        {(['fog', 'loop', 'parked', 'evidence', 'vote'] as const).map((h, i) => <span key={h}>{i > 0 && ' · '}<button className="link-btn" onClick={() => onHelp(h)}>{{ fog: 'מה זה ערפל?', loop: 'מה זו לולאה?', parked: 'מה זה קשרים בהמתנה?', evidence: 'על מה זה מבוסס?', vote: 'איך מצביעים?' }[h]}</button></span>)}
+      </span>
+      <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={onClose}>הבנתי</button>
+    </Dialog>
+  );
+}
+
+function ListView({ pois, causeways, poiName, onDetails }: { pois: MapPoi[]; causeways: MapCauseway[]; poiName: (id: string) => string; onDetails: (id: string) => void }) {
+  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<string | null>(null);
+  const shown = pois.filter((p) => !q || p.name.includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  const cws = causeways.filter((c) => !filter || c.from === filter || c.to === filter);
+  const links = (id: string) => causeways.filter((c) => (c.from === id || c.to === id) && c.status !== 'parked').length;
+  const th: React.CSSProperties = { textAlign: 'right', padding: '6px 8px', borderBottom: '1px solid var(--divider)', fontSize: 13, color: 'var(--text-2)' };
+  const td: React.CSSProperties = { padding: '6px 8px', borderBottom: '1px solid var(--divider)', fontSize: 14 };
+  return (
+    <div id="list-view" style={{ position: 'absolute', inset: 0, overflow: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <label className="field" style={{ maxWidth: 320 }}>חיפוש<input placeholder="שם של נקודת עניין" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      {q && shown.length === 0 && <p>לא נמצא ״{q}״. אולי בשם אחר?</p>}
+      <h2>נקודות העניין ({pois.length})</h2>
+      <table style={{ borderCollapse: 'collapse', background: '#fff' }}>
+        <thead><tr><th style={th}>שם</th><th style={th}>תגית</th><th style={th}>כיוון רצוי</th><th style={th}>קשרים</th></tr></thead>
+        <tbody>{shown.map((p) => (
+          <tr key={p.id}><td style={td}><button className="link-btn" style={{ fontSize: 14 }} onClick={() => setFilter(p.id)}>{p.name}</button></td>
+            <td style={td}>{p.tags?.join(', ')}</td><td style={td}>{p.desiredDirection ? DIR_HE[p.desiredDirection] : ''}</td><td style={td}>{links(p.id)}</td></tr>
+        ))}</tbody>
+      </table>
+      <h2>קשרים סיבתיים ({causeways.length})</h2>
+      {filter && <p className="row">מסונן: {poiName(filter)} · <button className="link-btn" onClick={() => setFilter(null)}>ניקוי הסינון</button></p>}
+      <table style={{ borderCollapse: 'collapse', background: '#fff' }}>
+        <thead><tr><th style={th}>הקשר</th><th style={th}>ראיות</th><th style={th}>מצב</th><th style={th}>פרטים</th></tr></thead>
+        <tbody>{cws.map((c) => (
+          <tr key={c.id}><td style={td}><Sentence from={poiName(c.from)} to={poiName(c.to)} sign={c.sign} /></td>
+            <td style={td}>{c.hasExternal ? 'ראיה חיצונית' : 'ניסיון אישי'}</td><td style={td}>{STATUS_HE[c.status]}</td>
+            <td style={td}><button className="link-btn" onClick={() => onDetails(c.id)}>פרטים</button></td></tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
