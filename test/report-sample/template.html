@@ -7,73 +7,95 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: calm, clear, for consultants in training; the app's own voice.
-   IDEA: the group's map turned into a short field report, finding first.
-   PICTURE: the knowledge grid with the group's dot on it.
-   COLOUR and TYPE: Michal's brand (SKM tech spec tokens), Assistant.
-   LAYOUT: one column like the app's pages, tabs for the three sample maps. */
+/* VOICE: calm and clear, for consultants in training; the app's own voice.
+   IDEA: a reading of the group's own map: the map first, every section points back to it.
+   PICTURE: the group's map with leverage points and loops lit up; then the knowledge grid.
+   COLOUR and TYPE: Michal's brand (SKM tech spec tokens), Assistant. Five text jobs only.
+   LAYOUT: one column like the app's pages; space, not boxes, between items. */
 :root{color-scheme:light dark;
  --paper:light-dark(#FBF4ED,#14211F);--cream:light-dark(#FFFCF8,#1A2A28);--surface:light-dark(#FFFFFF,#1F302E);
  --ink:light-dark(#1D3E45,#E6EFEC);--text:light-dark(#2B3D40,#D5DFDC);--text2:light-dark(#4E5A57,#A9B6B2);
- --action:light-dark(#34646D,#8FC3CB);--purple:light-dark(#57427F,#CDB8F0);--lilac:light-dark(#F5F0FA,#2A2338);--lilac2:light-dark(#DDD0EC,#4A3E63);
- --mint:light-dark(#D5E6E3,#21403B);--gold:#CAA16C;--plus:light-dark(#2E6A4A,#7FCB9F);--minus:light-dark(#C2614A,#F0A08C);
- --plus-tint:light-dark(#DCEBE1,#1E3A2A);--minus-tint:light-dark(#F6DDD5,#43261E);--loop:light-dark(#2C5D85,#8DB9E0);--divider:light-dark(#E4D9CC,#33433F)}
+ --action:light-dark(#34646D,#8FC3CB);--purple:light-dark(#57427F,#CDB8F0);--lilac:light-dark(#F5F0FA,#2A2338);
+ --mint:light-dark(#D5E6E3,#21403B);--gold:#CAA16C;--plus:light-dark(#2E6A4A,#7FCB9F);--red-text:light-dark(#A2412F,#F0A08C);
+ --divider:light-dark(#E4D9CC,#33433F)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--paper);color:var(--text);font:16px/1.6 Assistant,'Segoe UI',Arial,sans-serif;overflow-x:clip}
-.top{display:flex;align-items:center;gap:14px;padding:10px max(4vw,16px);border-bottom:1px solid var(--divider);background:var(--paper);flex-wrap:wrap}
+p,h1,h2,h3,ul{margin:0}
+.top{display:flex;align-items:center;gap:14px;padding:10px max(4vw,16px);border-bottom:1px solid var(--divider);flex-wrap:wrap}
 .brand{font-weight:700;color:var(--ink);font-size:18px}
-.sample{margin-inline-start:auto;font-size:13px;color:var(--purple);background:var(--lilac);border:1px solid var(--lilac2);border-radius:999px;padding:4px 12px}
-main{max-width:860px;margin:0 auto;padding:24px max(4vw,16px) 64px;display:flex;flex-direction:column;gap:18px}
+.detail{font-size:14px;color:var(--text2)}
+.sample{margin-inline-start:auto;font-size:14px;color:var(--purple);background:var(--lilac);border-radius:999px;padding:3px 12px}
+main{max-width:860px;margin:0 auto;padding:22px max(4vw,16px) 64px;display:flex;flex-direction:column;gap:22px}
 .tabs{display:flex;gap:8px;flex-wrap:wrap}
-.tabs button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--action);background:var(--surface);color:var(--action);cursor:pointer;font-weight:600}
-.tabs button[aria-selected=true]{background:var(--action);color:var(--paper)}
-button:focus-visible,a:focus-visible{outline:3px solid var(--action);outline-offset:3px}
-h1{font-size:clamp(28px,4vw,36px);font-weight:400;color:var(--ink);margin:0;line-height:1.15;text-wrap:balance}
-.q{font-size:19px;font-weight:600;color:var(--ink);margin:0}
-.muted{color:var(--text2);font-size:14px;margin:0}
-.lead{background:var(--surface);border-radius:8px;padding:20px 22px;box-shadow:0 0 0 1px var(--divider);border-top:3px solid var(--gold)}
-.lead p{margin:0;font-size:18px;color:var(--ink)}
-section.card{background:var(--surface);border-radius:8px;padding:20px 22px;box-shadow:0 0 0 1px var(--divider);display:flex;flex-direction:column;gap:12px}
-h2{font-size:20px;margin:0;color:var(--ink);display:flex;gap:10px;align-items:baseline}
-h2 .n{color:var(--text2);font-weight:400;font-size:15px}
-h3{font-size:16px;margin:0;color:var(--ink)}
-p{margin:0}
-.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
-.num{background:var(--cream);border-radius:8px;padding:12px 14px}
-.num b{display:block;font-size:clamp(28px,5vw,36px);line-height:1.1;color:var(--ink)}
-.num span{font-size:14px;color:var(--text2)}
-.gridwrap{display:grid;grid-template-columns:28px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 26px;gap:4px;direction:ltr}
-.axis-y{writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;font-size:13px;color:var(--text2);direction:rtl}
-.axis-x{grid-column:2;text-align:center;font-size:13px;color:var(--text2);direction:rtl}
-.quad{position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;border:1px solid var(--divider);border-radius:8px;overflow:hidden;min-height:300px}
-.quad>div{padding:10px 12px;direction:rtl;font-size:13px;color:var(--text2);border:1px solid var(--divider);display:flex;flex-direction:column;gap:2px}
-.quad>div strong{color:var(--ink);font-size:14px}
+.tabs button,.chips button,.show{font:inherit;cursor:pointer;border-radius:999px;border:1px solid var(--action);background:var(--surface);color:var(--action);font-weight:600}
+.tabs button{font-size:15px;min-height:44px;padding:0 16px}
+.tabs button[aria-selected=true],.chips button[aria-pressed=true]{background:var(--action);color:var(--paper)}
+button:focus-visible{outline:3px solid var(--action);outline-offset:3px}
+h1{font-size:clamp(28px,4vw,34px);font-weight:400;color:var(--ink);line-height:1.15}
+.q{font-size:18px;font-weight:700;color:var(--ink)}
+.lead{font-size:18px;color:var(--ink);background:var(--surface);border-radius:8px;padding:18px 22px;border-top:3px solid var(--gold)}
+section{background:var(--surface);border-radius:8px;padding:22px;display:flex;flex-direction:column;gap:14px}
+h2{font-size:22px;color:var(--ink);line-height:1.25}
+h3{font-size:16px;color:var(--ink)}
+.block{display:flex;flex-direction:column;gap:4px;padding-top:14px;border-top:1px solid var(--divider)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.show{font-size:14px;min-height:36px;padding:0 12px}
+.ask{color:var(--purple);font-weight:600;background:var(--lilac);border-radius:8px;padding:10px 14px}
+.ask b{font-weight:700}
+.big{font-size:32px;font-weight:700;color:var(--ink);line-height:1.1}
+.nums{display:flex;gap:28px;flex-wrap:wrap}
+ul{padding-inline-start:20px;display:flex;flex-direction:column;gap:4px}
+.up{color:var(--plus);font-weight:700}.down{color:var(--red-text);font-weight:700}
+.tag{font-size:14px;font-weight:700;color:var(--purple)}
+/* the map */
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{font-size:14px;min-height:36px;padding:0 12px}
+.map{position:relative;height:clamp(320px,58vh,500px);background:#FFFCF8;border-radius:8px;box-shadow:inset 0 0 0 1px #E4D9CC}
+.map>div{position:absolute;inset:0}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--text2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:22px;height:14px;border-radius:7px;display:inline-block}
+/* the knowledge grid */
+.gridwrap{display:grid;grid-template-columns:24px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 24px;gap:4px;direction:ltr}
+.axis-y{writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;font-size:14px;color:var(--text2);direction:rtl}
+.axis-x{grid-column:2;text-align:center;font-size:14px;color:var(--text2);direction:rtl}
+.quad{position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;border-radius:8px;overflow:hidden;min-height:280px;box-shadow:inset 0 0 0 1px var(--divider)}
+.quad>div{padding:10px 12px;direction:rtl;font-size:14px;color:var(--text2);display:flex;flex-direction:column;gap:2px;box-shadow:inset 0 0 0 .5px var(--divider)}
+.quad>div strong{color:var(--ink)}
 .quad>div.on{background:var(--mint)}
-.quad>div.goal{background:light-dark(#FBF6EE,#2A2A20)}
 .dot{position:absolute;width:18px;height:18px;border-radius:50%;background:var(--action);border:3px solid var(--surface);box-shadow:0 0 0 2px var(--action);transform:translate(-50%,50%)}
-.dotlabel{position:absolute;transform:translate(-50%,calc(50% + 22px));font-size:12px;font-weight:700;color:var(--action);white-space:nowrap;background:var(--surface);padding:0 6px;border-radius:4px;direction:rtl}
-ul{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:6px}
-.item{background:var(--cream);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
-.item.loopi{border-inline-start:4px solid var(--loop)}
-.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:1px 10px;background:var(--mint);color:var(--ink)}
-.tag.fog{background:var(--lilac);color:var(--purple)}
-.ask{background:var(--lilac);border:1px solid var(--lilac2);border-radius:8px;padding:10px 14px;color:var(--purple);font-weight:600}
-.ask::before{content:'לחשוב: ';font-weight:700}
+.dotlabel{position:absolute;transform:translate(-50%,calc(50% + 24px));font-size:14px;font-weight:700;color:var(--action);white-space:nowrap;background:var(--surface);padding:0 6px;border-radius:4px;direction:rtl}
 .bar{height:12px;border-radius:999px;background:var(--cream);box-shadow:inset 0 0 0 1px var(--divider);overflow:hidden}
-.bar i{display:block;height:100%;background:var(--plus);border-radius:999px}
-.up{color:var(--plus);font-weight:700}.down{color:light-dark(#A2412F,#F0A08C);font-weight:700}
-.ai{font-size:14px;color:var(--text2);border-top:1px solid var(--divider);padding-top:14px}
-@media(max-width:600px){.quad{min-height:340px}.quad>div{font-size:12px;padding:8px}h2{font-size:18px}}
+.bar i{display:block;height:100%;background:var(--plus)}
+@media(max-width:600px){section{padding:16px}.quad>div:not(.on) span{display:none}h2{font-size:20px}.big{font-size:28px}}
 @media(prefers-reduced-motion:no-preference){.dot{transition:left .4s,bottom .4s}}
 </style>
 </head>
 <body>
-<header class="top"><span class="brand">מיפוי ידע אסטרטגי</span><span class="muted">דף הקבוצה · המפה · <strong>הדוח</strong></span><span class="sample">דוגמה מהמפות של הבדיקה</span></header>
+<header class="top"><span class="brand">מיפוי ידע אסטרטגי</span><span class="detail">דף הקבוצה · המפה · <strong>הדוח</strong></span><span class="sample">דוגמה מהמפות של הבדיקה</span></header>
 <main>
   <div class="tabs" role="tablist" aria-label="מפות לדוגמה" id="tabs"></div>
-  <div id="report" role="tabpanel" style="display:flex;flex-direction:column;gap:18px"></div>
+  <div id="head" style="display:flex;flex-direction:column;gap:6px"></div>
+  <p class="lead" id="lead"></p>
+  <section aria-labelledby="map-h">
+    <div class="row"><h2 id="map-h">המפה שלכם</h2><span class="detail" id="shown" aria-live="polite"></span></div>
+    <div class="chips" id="chips" aria-label="מה להאיר במפה"></div>
+    <div class="map" id="map" role="img" aria-label="מפת הקבוצה. כל מה שמסומן במפה מופיע גם בכתב, בהמשך הדוח."><div id="cy"></div></div>
+    <p class="detail">אפשר להגדיל ולהקטין עם הגלגלת או בצביטה, ולגרור כדי לזוז במפה.</p>
+    <div class="legend" aria-hidden="true">
+      <span><i class="sw" style="background:#fff;box-shadow:inset 0 0 0 3px #34646D"></i>נקודת מינוף</span>
+      <span><i class="sw" style="background:rgba(44,93,133,.35)"></i>לולאה</span>
+      <span><i class="sw" style="background:repeating-linear-gradient(90deg,#4E5A57 0 6px,transparent 6px 10px);height:3px"></i>ערפל</span>
+      <span>⭐ כוכב זהב</span>
+    </div>
+  </section>
+  <div id="sections" style="display:flex;flex-direction:column;gap:22px"></div>
 </main>
+<script src="lib/cytoscape.min.js"></script>
+<script src="lib/layout-base.js"></script>
+<script src="lib/cose-base.js"></script>
+<script src="lib/cytoscape-fcose.js"></script>
 <script>/*DATA*/</script>
 <script>
 {
@@ -85,102 +107,174 @@ const QUAD = {
   3: { t: 'הרבה נקודות, מעט קשרים', d: 'הרבה רעיונות, מעט חיבורים ביניהם.', next: 'לחבר: לחפש עוד סיבה לנקודות שיש להן כבר סיבה אחת.' },
   4: { t: 'הרבה נקודות, הרבה קשרים', d: 'רחבה ועמוקה. המפה הכי שימושית לפעולה.', next: 'לבדוק עם ראיות, ולהתחיל לחשוב על פעולה.' },
 };
-const list = (names) => names.length <= 1 ? names.join('') : names.slice(0, -1).join(', ') + ' ו' + names[names.length - 1];
+// numbers in words, for counts inside sentences
+const F = ['', 'אחת', 'שתי', 'שלוש', 'ארבע', 'חמש', 'שש', 'שבע', 'שמונה', 'תשע', 'עשר'];
+const M = ['', 'אחד', 'שני', 'שלושה', 'ארבעה', 'חמישה', 'שישה', 'שבעה', 'שמונה', 'תשעה', 'עשרה'];
+const count = (n, one, many, fem) => n === 1 ? `${one} ${fem ? F[1] : M[1]}` : n <= 10 ? `${(fem ? F : M)[n]} ${many}` : `${n} ${many}`;
+const list = (xs) => xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + ' ו' + xs[xs.length - 1];
 const qn = (n) => `״<bdi>${esc(n)}</bdi>״`;
-let cur = 0;
+const STAR = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6-4.9-4.6 6.6-.8z" fill="#CAA16C" stroke="#1D3E45" stroke-width="1.4" stroke-linejoin="round"/></svg>');
+const T = { ink: '#1D3E45', text2: '#4E5A57', plus: '#2E6A4A', minus: '#C2614A', plusTint: '#DCEBE1', minusTint: '#F6DDD5', loop: '#2C5D85', fadedText: '#66706E', fadedLine: '#A7AEAB', action: '#34646D' };
+const ctx = document.createElement('canvas').getContext('2d');
+const boxW = (name) => { if (!ctx) return name.length * 7.4 + 26; ctx.font = '600 15px Assistant, Arial, sans-serif'; return Math.max(60, Math.ceil(ctx.measureText(name).width) + 26); };
+let cy = null, cur = 0;
+
+function drawMap(m) {
+  const r = m.r, inAcc = {};
+  m.causeways.forEach((c) => { if (c.status === 'accepted') inAcc[c.to] = (inAcc[c.to] || 0) + 1; });
+  const lev = new Set(r.leverage.map((l) => l.id));
+  const els = m.pois.map((p) => { const w = boxW(p.name), st = (inAcc[p.id] || 0) >= 2;
+    return { data: { id: p.id, name: p.name, dir: p.desiredDirection || '', w: st ? w + 22 : w, sx: w + 22 - 30 }, classes: [st ? 'star' : '', lev.has(p.id) ? 'lev' : ''].join(' ') }; })
+    .concat(m.causeways.filter((c) => c.status !== 'parked').map((c) => ({ data: { id: c.id, source: c.from, target: c.to, sign: c.sign, status: c.status, badge: c.status === 'fog' ? (c.sign === '+' ? '+ ?' : '− ?') : (c.sign === '+' ? '+' : '−'), thick: !!c.hasExternal } })));
+  if (cy) { cy.destroy(); cy = null; }
+  if (typeof cytoscape === 'undefined') { document.getElementById('cy').innerHTML = '<p class="detail" style="padding:16px">המפה לא נטענה.</p>'; return; }
+  try { cytoscape.use(cytoscapeFcose); } catch (e) {}
+  cy = cytoscape({ container: document.getElementById('cy'), elements: els, minZoom: 0.3, maxZoom: 2, wheelSensitivity: 0.25, boxSelectionEnabled: false, autoungrabify: true,
+    style: [
+      { selector: 'node', style: { shape: 'round-rectangle', 'corner-radius': 17, width: 'data(w)', height: 34, label: 'data(name)', 'font-family': 'Assistant, Arial, sans-serif', 'font-size': 15, 'font-weight': 600, color: T.ink, 'text-valign': 'center', 'text-halign': 'center', 'background-color': '#FFFFFF', 'border-width': 1, 'border-color': T.text2 } },
+      { selector: 'node[dir = "up"]', style: { 'background-color': T.plusTint, 'border-color': T.plus, 'border-width': 1.5 } },
+      { selector: 'node[dir = "down"]', style: { 'background-color': T.minusTint, 'border-color': T.minus, 'border-width': 1.5 } },
+      { selector: 'node.star', style: { 'background-image': STAR, 'background-width': 18, 'background-height': 18, 'background-position-x': 'data(sx)', 'background-position-y': 8, 'text-margin-x': -11 } },
+      { selector: 'edge', style: { 'curve-style': 'bezier', 'control-point-step-size': 34, width: 2.5, 'line-color': T.plus, 'target-arrow-color': T.plus, 'target-arrow-shape': 'triangle', 'arrow-scale': 1.6, label: 'data(badge)', 'font-size': 13, 'font-weight': 700, color: T.plus, 'text-background-color': '#FFFFFF', 'text-background-opacity': 1, 'text-background-shape': 'roundrectangle', 'text-background-padding': '2px', 'text-border-width': 1.5, 'text-border-color': T.plus, 'text-border-opacity': 1 } },
+      { selector: 'edge[sign = "-"]', style: { 'line-color': T.minus, 'target-arrow-color': T.minus, color: '#FFFFFF', 'text-background-color': T.minus, 'text-border-color': T.minus } },
+      { selector: 'edge[?thick]', style: { width: 5, 'arrow-scale': 1.0 } },
+      { selector: 'edge[status = "fog"]', style: { 'line-style': 'dashed', 'line-dash-pattern': [6, 4] } },
+      { selector: 'node.faded', style: { color: T.fadedText, 'border-color': T.fadedLine, 'border-width': 1, 'background-color': '#FFFFFF', 'background-image-opacity': 0.4 } },
+      { selector: 'edge.faded', style: { 'line-color': T.fadedLine, 'target-arrow-color': T.fadedLine, color: T.fadedText, 'text-background-color': '#FFFFFF', 'text-border-color': T.fadedLine } },
+      { selector: 'node.lev.on', style: { 'border-width': 3.5, 'border-color': T.action } },
+      { selector: '.inloop', style: { 'underlay-color': T.loop, 'underlay-opacity': 0.35, 'underlay-padding': 6 } },
+      { selector: 'node.inloop', style: { 'underlay-opacity': 0.45, 'underlay-padding': 4, 'underlay-shape': 'round-rectangle' } },
+      { selector: 'edge.hot', style: { width: 5, 'z-index': 99 } },
+    ],
+    layout: { name: typeof cytoscapeFcose !== 'undefined' ? 'fcose' : 'cose', quality: 'proof', randomize: true, animate: false, nodeDimensionsIncludeLabels: true, idealEdgeLength: 70, nodeRepulsion: 9000, packComponents: true, padding: 20 } });
+  cy.fit(undefined, 20);
+}
+
+function highlight(mode) {
+  const r = DATA[cur].r;
+  document.querySelectorAll('#chips button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+  let label = 'כל המפה';
+  if (mode === 'lev') label = 'מוארות: נקודות המינוף';
+  else if (mode.startsWith('loop')) label = `מוארת: לולאה ${+mode.slice(4) + 1}`;
+  else if (mode === 'fog') label = 'מוארים: הקשרים בערפל';
+  if (cy) {
+    cy.elements().removeClass('faded inloop on hot');
+    if (mode === 'lev') cy.nodes('.lev').addClass('on');
+    else if (mode.startsWith('loop')) {
+      const l = r.loops[+mode.slice(4)], ids = new Set(l.ids), eids = new Set(l.edgeIds);
+      cy.elements().addClass('faded');
+      cy.nodes().filter((n) => ids.has(n.id())).removeClass('faded').addClass('inloop');
+      cy.edges().filter((e) => eids.has(e.id())).removeClass('faded').addClass('inloop');
+    } else if (mode === 'fog') {
+      cy.elements().addClass('faded');
+      cy.edges('[status = "fog"]').removeClass('faded').addClass('hot').connectedNodes().removeClass('faded');
+    }
+  }
+  document.getElementById('shown').textContent = label;
+}
+function showOnMap(mode) { highlight(mode); document.getElementById('map-h').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }
 
 function render(i) {
   cur = i;
   const m = DATA[i], r = m.r, name = (id) => m.pois.find((p) => p.id === id)?.name || '';
   const sentence = (c) => c.sign === '+' ? `כש־${qn(name(c.from))} עולה, ${qn(name(c.to))} עולה.` : `כש־${qn(name(c.from))} עולה, יש ירידה ב־${qn(name(c.to))}.`;
-  const Q = QUAD[r.quadrant];
-  const pct = Math.round(r.systemicity * 100);
-  // dot position on the grid: x = systemicity (0..0.6), y = complexity (0..40); lines at the middle
+  const Q = QUAD[r.quadrant], pct = Math.round(r.systemicity * 100), contested = r.fog.concat(r.parked);
+  const showBtn = (mode) => `<button class="show" data-show="${mode}">הצגה במפה</button>`;
+
+  document.getElementById('head').innerHTML = `<h1>דוח הניתוח</h1><p class="q">שאלת החקר: ${esc(m.question)}</p><p class="detail">${esc(m.title)}. ${esc(m.note)}</p>`;
+  document.getElementById('lead').innerHTML = `<strong>בשורה אחת:</strong> ${Q.t}. ${r.loops.length ? `יש במפה ${count(r.loops.length, 'לולאה', 'לולאות', true)}.` : 'עוד אין לולאות.'} ${contested.length ? `${count(contested.length, 'קשר', 'קשרים', false)} עוד במחלוקת.` : ''} השלב הבא: ${Q.next}`;
+
+  const chips = [['lev', 'נקודות מינוף']].concat(r.loops.map((l, k) => [`loop${k}`, `לולאה ${k + 1}`])).concat(r.fog.length ? [['fog', 'ערפל']] : []).concat([['all', 'בלי הדגשה']]);
+  document.getElementById('chips').innerHTML = chips.map(([mode, t]) => `<button data-mode="${mode}" aria-pressed="false">${t}</button>`).join('');
+
+  // ---- breadth and depth ----
   const x = Math.min(r.systemicity / (GRID.s * 2), 0.97) * 100, y = Math.min(r.complexity / (GRID.c * 2), 0.95) * 100;
-  const quadCell = (n) => `<div class="${n === r.quadrant ? 'on' : n === 4 ? 'goal' : ''}"><strong>${QUAD[n].t}</strong><span>${QUAD[n].d}</span>${n === 4 && r.quadrant !== 4 ? '<span>המטרה.</span>' : ''}</div>`;
+  const cell = (n) => `<div class="${n === r.quadrant ? 'on' : ''}"><strong>${QUAD[n].t}</strong><span>${QUAD[n].d}</span></div>`;
   const almost = r.almostStars.map(name);
+  const s1 = `<section aria-labelledby="h1s"><h2 id="h1s">כמה רחבה ועמוקה המפה?</h2>
+    <div class="gridwrap" role="img" aria-label="המפה נמצאת ברבע: ${Q.t}. רוחב ${r.complexity}, עומק ${r.systemicity.toFixed(2)}.">
+      <div class="axis-y">רוחב · נקודות עניין</div>
+      <div class="quad">${cell(3)}${cell(4)}${cell(1)}${cell(2)}<span class="dot" style="left:${x}%;bottom:${y}%"></span><span class="dotlabel" style="left:${x}%;bottom:${y}%">המפה: ${r.complexity} · ${r.systemicity.toFixed(2)}</span></div>
+      <div class="axis-x">עומק · מערכתיות</div></div>
+    <div class="nums"><p><span class="big">${r.complexity}</span><br><span class="detail">רוחב (מורכבות): נקודות עניין במפה</span></p>
+      <p><span class="big">${r.systemicity.toFixed(2)}</span><br><span class="detail">עומק (מערכתיות): ${r.stars} מתוך ${r.complexity} עם כוכב זהב</span></p></div>
+    <p>עומק נמדד לפי נקודות עניין שיש להן שתי סיבות או יותר. אלה הנקודות שהמפה מסבירה היטב. כאן ${pct}% מהנקודות כאלה.</p>
+    <p class="detail">איך מחלקים את הרבעים: מ־${GRID.c} נקודות עניין ומעלה, המפה נחשבת רחבה. ממערכתיות של ${GRID.s.toFixed(2)} ומעלה, היא נחשבת עמוקה. לפי המחקר של השיטה, רוב התאוריות והמודלים נמוכים משני הערכים האלה.</p>
+    ${almost.length ? `<h3>הדרך הקצרה לעומק</h3><p>לנקודות האלה יש כבר סיבה אחת. סיבה נוספת לכל אחת תיתן לה כוכב:</p>
+      <ul>${almost.slice(0, 5).map((n) => `<li><bdi>${esc(n)}</bdi></li>`).join('')}</ul>${almost.length > 5 ? `<p class="detail">ועוד ${almost.length - 5}.</p>` : ''}` : ''}
+  </section>`;
 
-  const loopsHtml = r.loops.length ? r.loops.map((l, k) => {
-    const names = l.ids.map(name), path = `${names.map((n) => `<bdi>${esc(n)}</bdi>`).join(', ')} וחוזר ל־<bdi>${esc(names[0])}</bdi>`;
-    let read = '';
-    if (l.type === 'balancing') read = 'לולאה מאזנת מרסנת את עצמה ושומרת על יציבות.';
-    else if (l.reading === 'both-ways') read = `בכיוון אחד היא מעגל מיטיב: ${list(l.improves.concat(l.suffers).map((id) => qn(name(id))))} זזות יחד לכיוון הרצוי. בכיוון ההפוך היא מעגל קסמים: כולן זזות יחד לכיוון שלא רוצים.`;
-    else if (l.reading === 'trade-off') read = `בכל כיוון שהיא מסתובבת, משהו משתנה לטובה ומשהו לרעה: ${list(l.improves.map((id) => qn(name(id))))} מול ${list(l.suffers.map((id) => qn(name(id))))}. זו פשרה מובנית שכדאי לשקול.`;
-    else read = 'לנקודות בלולאה לא סומן כיוון רצוי, ולכן עוד אי אפשר לדעת אם היא מעגל מיטיב או מעגל קסמים.';
-    const ask = l.type === 'balancing' ? 'מה הלולאה הזו שומרת יציב בארגון? האם זה טוב?' : 'איפה הייתם נכנסים ללולאה הזו, כדי לחזק אותה או לעצור אותה?';
-    return `<div class="item loopi"><h3>לולאה ${k + 1} · ${l.type === 'reinforcing' ? 'מעצימה' : 'מאזנת'} · ${l.ids.length} נקודות</h3><p>${path}</p><p>${read}</p><p class="ask">${ask}</p></div>`;
-  }).join('') : `<p>עוד אין לולאות במפה. לולאה נוצרת כששרשרת קשרים חוזרת לנקודה שממנה יצאה, והיא הלב של המפה.</p>
-    ${r.loopHints.length ? `<p>כדאי לשאול על סוף השרשראות הארוכות במפה:</p><ul>${r.loopHints.map((h) => `<li>האם ${qn(name(h.from))} משפיע בחזרה על ${qn(name(h.to))}?</li>`).join('')}</ul>` : ''}`;
+  // ---- loops ----
+  const loops = r.loops.map((l, k) => {
+    const names = l.ids.map(name);
+    let what = '', how = '';
+    if (l.type === 'balancing') what = 'לולאה מאזנת מרסנת את עצמה ושומרת על יציבות.';
+    else if (l.reading === 'both-ways') { what = 'היא יכולה להיות מעגל מיטיב, ויכולה להיות מעגל קסמים.'; how = `בכיוון אחד, כל אחת מהנקודות ${list(l.improves.concat(l.suffers).map((id) => qn(name(id))))} משתנה לכיוון הרצוי. בכיוון ההפוך, כולן משתנות לכיוון שלא רוצים.`; }
+    else if (l.reading === 'trade-off') { what = 'יש בה פשרה מובנית: בכל כיוון, משהו משתנה לטובה ומשהו לרעה.'; how = `${list(l.improves.map((id) => qn(name(id))))} מול ${list(l.suffers.map((id) => qn(name(id))))}.`; }
+    else what = 'לנקודות בלולאה לא סומן כיוון רצוי, ולכן עוד אי אפשר לדעת אם היא מעגל מיטיב או מעגל קסמים.';
+    return `<div class="block"><div class="row"><h3>לולאה ${k + 1} · ${l.type === 'reinforcing' ? 'מעצימה' : 'מאזנת'} · ${l.ids.length} נקודות</h3>${showBtn('loop' + k)}</div>
+      <p>${names.map((n) => `<bdi>${esc(n)}</bdi>`).join(', ')} וחוזר ל־<bdi>${esc(names[0])}</bdi>.</p><p>${what}</p>${how ? `<p>${how}</p>` : ''}</div>`;
+  }).join('');
+  const s2 = `<section aria-labelledby="h2s"><h2 id="h2s">${r.loops.length ? 'אילו לולאות יש במפה?' : 'עוד אין לולאות. איפה הן יכולות להיות?'}</h2>
+    ${r.loops.length ? loops + `<p class="ask"><b>לחשוב:</b> ${r.loops.some((l) => l.type === 'reinforcing') ? 'איפה הייתם נכנסים ללולאה, כדי לחזק אותה או לעצור אותה?' : 'מה הלולאה הזו שומרת יציב בארגון? האם זה טוב?'}</p>`
+      : `<p>לולאה נוצרת כששרשרת קשרים חוזרת לנקודה שממנה יצאה. היא הלב של המפה.</p>
+        ${r.loopHints.length ? `<p>כדאי לשאול על סוף השרשראות הארוכות במפה:</p><ul>${r.loopHints.map((h) => `<li>האם שינוי ב־${qn(name(h.from))} משפיע בחזרה על ${qn(name(h.to))}?</li>`).join('')}</ul>` : ''}`}
+  </section>`;
 
-  const levHtml = r.leverage.length ? r.leverage.map((l, k) => `<div class="item"><h3>${k + 1}. <bdi>${esc(name(l.id))}</bdi></h3>
-      <p>שינוי כאן מגיע ל${l.reach === 1 ? 'נקודת עניין אחת' : `־${l.reach} נקודות עניין`} במורד השרשרת: ${list(l.reached.map((id) => qn(name(id))))}.</p>
-      ${l.directed ? `<p class="muted">מהן ${l.directed} עם כיוון רצוי.</p>` : ''}
-      <p class="ask">אם הייתם היועצים, מה הייתם עושים כאן? מה הייתם מציעים למנהלים?</p></div>`).join('')
-    : '<p>עוד אין שרשראות של קשרים שהתקבלו, ולכן עוד אין נקודות מינוף.</p>';
+  // ---- leverage ----
+  const s3 = `<section aria-labelledby="h3s"><div class="row"><h2 id="h3s">איפה שינוי קטן יזיז הכי הרבה?</h2>${r.leverage.length ? showBtn('lev') : ''}</div>
+    <p class="detail">נקודות מינוף: הנקודות שמשפיעות על הכי הרבה נקודות אחרות, ישירות ודרך שרשרת של קשרים שהתקבלו.</p>
+    ${r.leverage.length ? r.leverage.map((l) => `<div class="block"><h3 style="font-size:18px"><bdi>${esc(name(l.id))}</bdi></h3>
+      <p>השפעה על ${count(l.reach, 'נקודת עניין', 'נקודות עניין', true)} בהמשך השרשרת${l.directed ? `, ${l.directed} מהן עם כיוון רצוי` : ''}:</p>
+      <p class="detail">${list(l.reached.map((id) => `<bdi>${esc(name(id))}</bdi>`))}</p></div>`).join('')
+      + '<p class="ask"><b>לחשוב:</b> אם הייתם היועצים, מה הייתם עושים כאן? מה הייתם מציעים למנהלים?</p>'
+      : '<p>עוד אין שרשראות של קשרים שהתקבלו, ולכן עוד אין נקודות מינוף.</p>'}
+  </section>`;
 
-  const contested = r.fog.concat(r.parked);
-  const contHtml = contested.length ? contested.map((c) => `<div class="item"><p><span class="tag fog">${c.status === 'fog' ? 'ערפל' : 'בהמתנה'}</span></p><p>${sentence(c)}</p>
-      ${c.lastResult ? `<p class="muted">בהצבעה: השתכנעתי ${c.lastResult.yes} · לא השתכנעתי ${c.lastResult.no} · עוד לא הכרעתי ${c.lastResult.undecided}</p>` : ''}
-      <p class="ask">${c.status === 'fog' ? 'איזה מידע הייתם אוספים כדי להכריע? ממי?' : 'מה גרם לקבוצה לפקפק? מה היה משנה את התמונה?'}</p></div>`).join('')
-    : '<p>אין קשרים בערפל או בהמתנה. כל הקשרים במפה התקבלו.</p>';
+  // ---- contested ----
+  const s4 = `<section aria-labelledby="h4s"><div class="row"><h2 id="h4s">על מה עוד אין הסכמה?</h2>${r.fog.length ? showBtn('fog') : ''}</div>
+    <p class="detail">ערפל וקשרים בהמתנה הם שאלות פתוחות, לא שאריות.</p>
+    ${contested.length ? contested.map((c) => `<div class="block"><p class="tag">${c.status === 'fog' ? 'ערפל' : 'בהמתנה'}</p><p>${sentence(c)}</p>
+      ${c.lastResult ? `<p class="detail">בהצבעה: השתכנעתי ${c.lastResult.yes} · לא השתכנעתי ${c.lastResult.no} · עוד לא הכרעתי ${c.lastResult.undecided}</p>` : ''}</div>`).join('')
+      + `<p class="ask"><b>לחשוב:</b> ${r.fog.length ? 'איזה מידע הייתם אוספים כדי להכריע? ממי?' : 'מה גרם לקבוצה לפקפק? מה היה משנה את התמונה?'}</p>`
+      : '<p>אין קשרים בערפל או בהמתנה. כל הקשרים במפה התקבלו.</p>'}
+  </section>`;
 
-  const ev = r.evidence, evPct = Math.round(ev.share * 100);
-  const notMeasured = r.measures.notMeasured.map(name);
+  // ---- evidence and measures ----
+  const ev = r.evidence, evPct = Math.round(ev.share * 100), notMeasured = r.measures.notMeasured.map(name);
+  const s5 = `<section aria-labelledby="h5s"><h2 id="h5s">על מה המפה נשענת, ומה אפשר למדוד?</h2>
+    <p>${ev.external} מתוך ${ev.onMap} קשרים במפה נשענים גם על ראיה חיצונית (${evPct}%).</p>
+    <div class="bar" role="img" aria-label="${evPct}% עם ראיה חיצונית"><i style="width:${evPct}%"></i></div>
+    <p class="detail">הבסיס של המפה הוא ניסיון אישי. כל ראיה חיצונית מקרבת אותה ל״הרבה קולות ומידע מדויק״.</p>
+    <p>${r.measures.measured.length} מתוך ${r.complexity} נקודות עניין עם דרך למדוד.</p>
+    ${notMeasured.length ? `<p class="detail">עוד בלי דרך למדוד: ${list(notMeasured.slice(0, 4).map((n) => `<bdi>${esc(n)}</bdi>`))}${notMeasured.length > 4 ? ` ועוד ${notMeasured.length - 4}` : ''}.</p>` : ''}
+    <p class="ask"><b>לחשוב:</b> איך הייתם מודדים את נקודות המינוף? מה מנהל היה יכול לבדוק כל חודש?</p>
+  </section>`;
+
+  // ---- goals and risks ----
   const up = r.directions.up.map(name), down = r.directions.down.map(name);
+  const s6 = `<section aria-labelledby="h6s"><h2 id="h6s">מה נרצה יותר, ומה נרצה פחות?</h2>
+    ${up.length || down.length ? `${up.length ? `<p><span class="up">נרצה יותר:</span> ${list(up.map((n) => `<bdi>${esc(n)}</bdi>`))}. אלה יעדים.</p>` : ''}
+      ${down.length ? `<p><span class="down">נרצה פחות:</span> ${list(down.map((n) => `<bdi>${esc(n)}</bdi>`))}. אלה סיכונים.</p>` : ''}
+      ${r.blindSpots.length ? `<p>אין עדיין סיבה ידועה ל־${list(r.blindSpots.map((id) => qn(name(id))))}. לנקודות האלה אין עדיין מנוף.</p>` : '<p>לכל יעד וסיכון יש לפחות סיבה אחת במפה.</p>'}`
+      : '<p>עוד לא סומן כיוון רצוי לאף נקודה. סימון ״נרצה יותר״ או ״נרצה פחות״ יהפוך נקודות ליעדים ולסיכונים, ויראה אם הלולאות הן מעגל מיטיב או מעגל קסמים.</p>'}
+  </section>`;
 
-  document.getElementById('report').innerHTML = `
-    <div style="display:flex;flex-direction:column;gap:6px"><h1>דוח הניתוח · ${esc(m.title)}</h1>
-      <p class="q">שאלת החקר: ${esc(m.question)}</p><p class="muted">${esc(m.note)}</p></div>
-    <div class="lead"><p><strong>בשורה אחת:</strong> ${Q.t}. ${r.loops.length ? (r.loops.length === 1 ? 'יש במפה לולאה אחת.' : `יש במפה ${r.loops.length} לולאות.`) : 'עוד אין לולאות.'} ${contested.length ? (contested.length === 1 ? 'קשר אחד עוד במחלוקת.' : `${contested.length} קשרים עוד במחלוקת.`) : ''} השלב הבא: ${Q.next}</p></div>
+  const s7 = `<section aria-labelledby="h7s"><h2 id="h7s">ומה הייתם עושים?</h2>
+    <p>כל השאלות בדוח מובילות לשאלה אחת: אם הייתם היועצים, מה הייתם עושים על המפה הזו? איפה הייתם פועלים, ומה הייתם מציעים למנהלים?</p>
+    <p class="detail">את התשובות כותבים במצגת של הקבוצה.</p></section>`;
 
-    <section class="card" aria-labelledby="s1"><h2 id="s1">1. רוחב ועומק</h2>
-      <div class="nums">
-        <div class="num"><b>${r.complexity}</b><span>רוחב (מורכבות): נקודות עניין במפה</span></div>
-        <div class="num"><b>${r.systemicity.toFixed(2)}</b><span>עומק (מערכתיות): ${r.stars} מתוך ${r.complexity} עם כוכב זהב</span></div>
-      </div>
-      <p>עומק נמדד לפי נקודות עניין שיש להן שתי סיבות או יותר: אלה הנקודות שהמפה מסבירה היטב. כאן ${pct}% מהנקודות כאלה. ברוב התאוריות והמודלים העומק נמוך מ־0.30.</p>
-      <div class="gridwrap" role="img" aria-label="המפה נמצאת ברבע: ${Q.t}">
-        <div class="axis-y">רוחב · נקודות עניין</div>
-        <div class="quad">${quadCell(3)}${quadCell(4)}${quadCell(1)}${quadCell(2)}
-          <span class="dot" style="left:${x}%;bottom:${y}%"></span><span class="dotlabel" style="left:${x}%;bottom:${y}%">המפה שלכם</span></div>
-        <div class="axis-x">עומק · מערכתיות</div>
-      </div>
-      <p class="muted">הקווים: ${GRID.c} נקודות עניין לרוחב, ${GRID.s.toFixed(2)} לעומק.</p>
-      ${almost.length ? `<h3>הדרך הקצרה לעומק</h3><p>לנקודות האלה יש כבר סיבה אחת. סיבה נוספת לכל אחת תיתן לה כוכב:</p>
-        <ul>${almost.slice(0, 5).map((n) => `<li><bdi>${esc(n)}</bdi></li>`).join('')}</ul>${almost.length > 5 ? `<p class="muted">ועוד ${almost.length - 5}.</p>` : ''}` : ''}
-    </section>
-
-    <section class="card" aria-labelledby="s2"><h2 id="s2">2. לולאות <span class="n">(${r.loops.length})</span></h2>${loopsHtml}</section>
-    <section class="card" aria-labelledby="s3"><h2 id="s3">3. נקודות מינוף</h2><p class="muted">הנקודות שמשפיעות על הכי הרבה נקודות אחרות, ישירות ודרך שרשרת של קשרים שהתקבלו.</p>${levHtml}</section>
-    <section class="card" aria-labelledby="s4"><h2 id="s4">4. ידע במחלוקת <span class="n">(${contested.length})</span></h2><p class="muted">ערפל וקשרים בהמתנה הם שאלות פתוחות, לא שאריות.</p>${contHtml}</section>
-
-    <section class="card" aria-labelledby="s5"><h2 id="s5">5. ראיות ומדידה</h2>
-      <p>${ev.external} מתוך ${ev.onMap} קשרים במפה נשענים גם על ראיה חיצונית (${evPct}%).</p>
-      <div class="bar" role="img" aria-label="${evPct}% עם ראיה חיצונית"><i style="width:${evPct}%"></i></div>
-      <p class="muted">הבסיס של המפה הוא ניסיון אישי. כל ראיה חיצונית מקרבת אותה ל״הרבה קולות ומידע מדויק״.</p>
-      <p>${r.measures.measured.length} מתוך ${r.complexity} נקודות עניין עם דרך למדוד.</p>
-      ${notMeasured.length ? `<p class="muted">עוד בלי דרך למדוד: ${list(notMeasured.slice(0, 4).map((n) => `<bdi>${esc(n)}</bdi>`))}${notMeasured.length > 4 ? ` ועוד ${notMeasured.length - 4}` : ''}.</p>` : ''}
-      <p class="ask">איך הייתם מודדים את נקודות המינוף? מה מנהל היה יכול לבדוק כל חודש?</p>
-    </section>
-
-    <section class="card" aria-labelledby="s6"><h2 id="s6">6. יעדים וסיכונים</h2>
-      ${up.length || down.length ? `
-        ${up.length ? `<p><span class="up">נרצה יותר:</span> ${list(up.map((n) => `<bdi>${esc(n)}</bdi>`))}. אלה יעדים.</p>` : ''}
-        ${down.length ? `<p><span class="down">נרצה פחות:</span> ${list(down.map((n) => `<bdi>${esc(n)}</bdi>`))}. אלה סיכונים.</p>` : ''}
-        ${r.blindSpots.length ? `<p>אין עדיין סיבה ידועה ל־${list(r.blindSpots.map((id) => qn(name(id))))}. אין עליהן עדיין מנוף.</p>` : '<p>לכל יעד וסיכון יש לפחות סיבה אחת במפה.</p>'}`
-        : '<p>עוד לא סומן כיוון רצוי לאף נקודה. סימון ״נרצה יותר״ או ״נרצה פחות״ יהפוך נקודות ליעדים ולסיכונים, ויראה אם הלולאות הן מעגל מיטיב או מעגל קסמים.</p>'}
-    </section>
-
-    <section class="card" aria-labelledby="s7"><h2 id="s7">7. מהמפה לפרקטיקה</h2>
-      <p>השאלות ״לחשוב״ בכל חלק של הדוח מובילות לשאלה אחת: אם הייתם היועצים, מה הייתם עושים על המפה הזו? איפה הייתם פועלים, ומה הייתם מציעים למנהלים?</p>
-      <p class="muted">את התשובות כותבים במצגת של הקבוצה.</p>
-    </section>`;
+  document.getElementById('sections').innerHTML = s1 + s2 + s3 + s4 + s5 + s6 + s7;
+  document.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => showOnMap(b.dataset.show)));
+  document.querySelectorAll('#chips button').forEach((b) => b.addEventListener('click', () => highlight(b.dataset.mode)));
   document.querySelectorAll('#tabs button').forEach((b, k) => b.setAttribute('aria-selected', k === i));
+  drawMap(m);
+  highlight(r.leverage.length ? 'lev' : 'all');
 }
 
-document.getElementById('tabs').innerHTML = DATA.map((m, k) => `<button role="tab" id="t${k}" aria-controls="report">${esc(m.title)}</button>`).join('');
+document.getElementById('tabs').innerHTML = DATA.map((m, k) => `<button role="tab" id="t${k}">${esc(m.title)}</button>`).join('');
 document.querySelectorAll('#tabs button').forEach((b, k) => {
-  b.addEventListener('click', () => { render(k); try { history.replaceState(null, '', '#' + 'map-' + DATA[k].key); } catch (e) {} });
+  b.addEventListener('click', () => { render(k); try { history.replaceState(null, '', '#map-' + DATA[k].key); } catch (e) {} });
   b.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     const n = (k + (e.key === 'ArrowLeft' ? 1 : -1) + DATA.length) % DATA.length;
@@ -189,6 +283,7 @@ document.querySelectorAll('#tabs button').forEach((b, k) => {
 });
 const fromHash = () => { const k = DATA.findIndex((m) => location.hash === '#map-' + m.key); render(k < 0 ? 0 : k); };
 window.addEventListener('hashchange', fromHash);
+let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => cy && cy.fit(undefined, 20), 150); });
 fromHash();
 }
 </script>

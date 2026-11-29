@@ -16,7 +16,7 @@ export type Quadrant = 1 | 2 | 3 | 4;
 export type LoopReading = 'both-ways' | 'trade-off' | 'no-direction';
 
 export interface LoopInfo {
-  ids: string[]; type: Loop['type'];
+  ids: string[]; edgeIds: string[]; type: Loop['type'];
   /** reinforcing loops only: with the first POI going up, which POIs with a desired direction improve or suffer */
   reading: LoopReading | null; improves: string[]; suffers: string[];
 }
@@ -64,7 +64,7 @@ export function analyzeMap(pois: RPoi[], causeways: RCauseway[]): Report {
   const out = new Map<string, RCauseway[]>();
   for (const c of accepted) out.set(c.from, [...(out.get(c.from) || []), c]);
   const loops: LoopInfo[] = findLoops(pois.map((p) => ({ id: p.id, name: p.name })), gedges).map((l) => {
-    if (l.type !== 'reinforcing') return { ids: l.ids, type: l.type, reading: null, improves: [], suffers: [] };
+    if (l.type !== 'reinforcing') return { ids: l.ids, edgeIds: l.edgeIds, type: l.type, reading: null, improves: [], suffers: [] };
     // walk the loop with the first POI going up; a "-" flips the direction
     const moves = new Map<string, 1 | -1>([[l.ids[0], 1]]);
     l.edgeIds.forEach((eid, i) => {
@@ -80,7 +80,7 @@ export function analyzeMap(pois: RPoi[], causeways: RCauseway[]): Report {
       (good ? improves : suffers).push(id);
     }
     const reading: LoopReading = improves.length + suffers.length === 0 ? 'no-direction' : (improves.length && suffers.length ? 'trade-off' : 'both-ways');
-    return { ids: l.ids, type: l.type, reading, improves, suffers };
+    return { ids: l.ids, edgeIds: l.edgeIds, type: l.type, reading, improves, suffers };
   });
 
   // ---- leverage: reach down the chain of accepted causeways ----
