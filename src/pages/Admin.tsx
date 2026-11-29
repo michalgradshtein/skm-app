@@ -150,7 +150,7 @@ export function Admin() {
         <section className="card">
           <h2>משתתפים ({members.filter((m) => !m.removed).length})</h2>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-            <thead><tr style={{ textAlign: 'right' }}><th>שם</th><th>מייל</th><th>קבוצה</th><th /></tr></thead>
+            <thead><tr style={{ textAlign: 'right' }}><th>שם</th><th>מייל</th><th>קבוצה</th><th><span className="sr-only">פעולות</span></th></tr></thead>
             <tbody>
               {members.filter((m) => !m.removed).map((m) => {
                 const g = groups.find((x) => x.id === m.groupId);

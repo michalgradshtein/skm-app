@@ -51,7 +51,7 @@ export function Groups() {
         <div className="grid3">
           {groups?.map((g) => (
             <article className="card" key={g.id}>
-              <h3>{groupTitle(g)}</h3>
+              <h2 style={{ fontSize: 18 }}>{groupTitle(g)}</h2>
               <p className="muted">{g.memberCount ? `${g.memberCount} בקבוצה` : 'הקבוצה עוד ריקה'}</p>
               <button className="btn secondary" style={{ marginTop: 'auto' }} onClick={() => setConfirm(g)}>הצטרפות</button>
             </article>

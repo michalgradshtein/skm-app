@@ -44,6 +44,8 @@ h2 { font-size: 19px; font-weight: 700; }
 h3 { font-size: 17px; font-weight: 700; }
 p { margin: 0; }
 button, input, textarea, select { font-family: inherit; font-size: inherit; color: inherit; }
+.skip-link { position: absolute; top: -60px; right: 12px; z-index: 1000; background: var(--action); color: #fff; padding: 8px 14px; border-radius: 4px; font-weight: 700; }
+.skip-link:focus { top: 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* top bar */

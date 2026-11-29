@@ -14,6 +14,7 @@ import { needsTidy, placeNewPoi, relayout, tidy } from '../layout';
 import { Dialog, Mark, Sentence, sentenceText, SignBadge } from '../ui';
 import { HelpCard, HelpLink, type HELP } from '../helpCards';
 import type { Group, Sign } from '../types';
+import { groupTitle } from './Groups';
 
 type Panel =
   | { kind: 'turn' } | { kind: 'addPoi' } | { kind: 'addCause' } | { kind: 'revote' }
@@ -524,7 +525,6 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 
   const mapArea = (
     <div style={{ position: 'relative', flex: 1, minHeight: 0, border: full ? 0 : '1px solid var(--divider)', borderRadius: full ? 0 : 8, background: 'var(--cream)', overflow: 'hidden' }}>
-      <a href="#list-view" className="sr-only" onClick={() => setView('list')}>מעבר לתצוגת רשימה</a>
       {view === 'map' ? <>
         <MapCanvas ref={canvas} pois={d.pois.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y, dir: p.desiredDirection }))}
           edges={visibleEdges.concat(proposal && (proposal.status === 'listening' || proposal.status === 'voting') && !visibleEdges.includes(proposal) ? [proposal] : [])
@@ -582,7 +582,8 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><strong style={{ color: 'var(--text-2)' }}>שאלת החקר:</strong> {group?.question}</span>
           <button className="btn quiet" autoFocus onClick={() => setFull(false)}>יציאה ממסך מלא</button>
         </div>
-        <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <main style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <h1 className="sr-only">{demo ? 'מפת תרגול' : 'המפה במסך מלא'}</h1>
           {mapArea}
           <div style={{ position: 'absolute', right: 14, top: 14, width: 230, boxShadow: 'var(--shadow-float)', borderRadius: 8 }}>{turnCard}</div>
           <div style={{ position: 'absolute', left: 14, top: 14 }} className="row">
@@ -590,15 +591,16 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
             <ToolBtn label="הקטנה" onClick={() => canvas.current?.zoomOut()}>−</ToolBtn>
             <ToolBtn label="מקרא" onClick={() => setLegend(true)}>?</ToolBtn>
           </div>
-        </div>
+        </main>
         {legend && <Legend onClose={() => setLegend(false)} onHelp={(h) => { setLegend(false); setHelp(h); }} />}
       </div>
     );
   }
 
   return (
-    <MapShell title={group?.question || ''} status={statusLine} demo={demo}>
-      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+    <MapShell title={group?.question || ''} status={statusLine} demo={demo} onSkip={() => setView('list')}>
+      <main style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        <h1 className="sr-only">{demo ? 'מפת תרגול' : `המפה של ${group ? groupTitle(group) : 'הקבוצה'}`}</h1>
         <aside id="panel" style={{ flex: panelOpen ? '0 0 230px' : '0 0 44px', width: panelOpen ? 230 : 44, borderLeft: '1px solid var(--divider)', background: 'var(--surface)', padding: 10, display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto' }}>
           <button className="btn quiet" aria-expanded={panelOpen} aria-controls="panel" style={{ alignSelf: 'flex-start', minHeight: 32 }} onClick={() => setPanelOpen(!panelOpen)}>{panelOpen ? 'צמצום ›' : '‹'}</button>
           {panelOpen && <>
@@ -626,7 +628,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
           {toolbar}
           {mapArea}
         </section>
-      </div>
+      </main>
       {legend && <Legend onClose={() => setLegend(false)} onHelp={(h) => { setLegend(false); setHelp(h); }} />}
       {help && <HelpCard id={help} onClose={() => setHelp(null)} />}
       {confirmEndEmpty && (
@@ -646,11 +648,12 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 }
 
 // ---------- small parts ----------
-function MapShell({ children, title, status, demo }: { children: React.ReactNode; title: string; status?: React.ReactNode; demo?: boolean }) {
+function MapShell({ children, title, status, demo, onSkip }: { children: React.ReactNode; title: string; status?: React.ReactNode; demo?: boolean; onSkip?: () => void }) {
   const { isInstructor, workOpen } = useSession();
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <header className="topbar" style={{ height: 48, padding: '0 16px', gap: 14 }}>
+        {onSkip && <button className="skip-link" onClick={() => { onSkip(); setTimeout(() => document.getElementById('list-view')?.focus(), 80); }}>מעבר לתצוגת רשימה</button>}
         <Link to="/" className="brand" style={{ fontSize: 16, whiteSpace: 'nowrap' }}><Mark />מיפוי ידע אסטרטגי</Link>
         <nav className="nav" aria-label="ניווט" style={{ fontSize: 14, whiteSpace: 'nowrap' }}>
           {isInstructor ? <NavLink to="/admin">ניהול</NavLink> : <>
@@ -742,11 +745,11 @@ function cleanEvidence(e: Evidence): Evidence {
   return out;
 }
 
-function EvidencePicker({ value, onChange, idp }: { value: Evidence | null; onChange: (e: Evidence) => void; idp: string }) {
+function EvidencePicker({ value, onChange, idp, label }: { value: Evidence | null; onChange: (e: Evidence) => void; idp: string; label: string }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <label className="field" htmlFor={`${idp}-ev`} style={{ fontSize: 13 }}>
-        <select id={`${idp}-ev`} value={value ? (value.kind === 'personal' ? 'personal' : value.source || 'public') : ''}
+        <select id={`${idp}-ev`} aria-label={label} value={value ? (value.kind === 'personal' ? 'personal' : value.source || 'public') : ''}
           onChange={(e) => { const v = e.target.value; if (v === 'personal') onChange({ kind: 'personal' }); else if (v) onChange({ kind: 'external', source: v as Evidence['source'], link: value?.link, note: value?.note }); }}>
           <option value="">בחירה…</option>
           <option value="personal">ניסיון אישי</option>
@@ -789,14 +792,14 @@ function VotePanel({ c, poiName, onVote, busy, onHelp, uid, gPath }: { c: MapCau
         <span role="status">ההצבעה שלך נשלחה. אפשר לשנות עד הקול האחרון.</span>
         <button className="btn quiet" onClick={() => setEditing(true)}>שינוי</button>
       </> : <>
-        <span style={{ fontWeight: 700 }}>1. ההחלטה שלי</span>
-        <div role="radiogroup" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <span style={{ fontWeight: 700 }} id="vote-dec-label">1. ההחלטה שלי</span>
+        <div role="radiogroup" aria-labelledby="vote-dec-label" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {([['yes', 'השתכנעתי'], ['no', 'לא השתכנעתי'], ['undecided', 'עוד לא הכרעתי']] as const).map(([k, l]) => (
             <label key={k} className="row" style={{ gap: 6, cursor: 'pointer' }}><input type="radio" name="decision" checked={dec === k} onChange={() => { setDec(k); setErr(''); }} />{l}</label>
           ))}
         </div>
         <span style={{ fontWeight: 700 }}>2. על מה ההחלטה שלי מבוססת? <button className="link-btn" onClick={() => onHelp('evidence')} aria-label="על מה זה מבוסס?">?</button></span>
-        <EvidencePicker value={ev} onChange={(e) => { setEv(e); setErr(''); }} idp="vote" />
+        <EvidencePicker value={ev} onChange={(e) => { setEv(e); setErr(''); }} idp="vote" label="על מה ההחלטה שלי מבוססת?" />
         {err && <span className="error" role="alert">{err}</span>}
         <button className="btn" disabled={busy} onClick={submit}>שליחת ההצבעה</button>
       </>}
@@ -845,7 +848,7 @@ function NewCausePanel({ pois, preset, onCancel, onSubmit, onHelp, busy, existin
       {loop && <span style={{ color: 'var(--loop)', fontWeight: 700 }}>הקשר הזה סוגר לולאה {loopTypeHe(loop.type)} של {loop.ids.length} נקודות עניין. אחרי ההוספה אפשר לראות אותה במפה.</span>}
       <label className="field" style={{ fontSize: 13 }}>למה? (משפט אחד)<textarea dir="auto" rows={2} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
       <span style={{ fontWeight: 600 }}>על מה זה מבוסס? <button className="link-btn" onClick={() => onHelp('evidence')} aria-label="על מה זה מבוסס?">?</button></span>
-      <EvidencePicker value={ev} onChange={(e) => { setEv(e); setErr(''); }} idp="new" />
+      <EvidencePicker value={ev} onChange={(e) => { setEv(e); setErr(''); }} idp="new" label="על מה זה מבוסס?" />
       {err && <span className="error" role="alert">{err}</span>}
       <div className="row"><button className="btn" disabled={busy} onClick={submit}>הוספה למפה</button><button className="link-btn" onClick={onCancel}>ביטול</button></div>
       <HelpLink id="causeway">מה זה קשר סיבתי טוב?</HelpLink>
@@ -869,7 +872,7 @@ function EdgeDetails({ c, poiName, onClose, onHelp }: { c: MapCauseway; poiName:
 function Legend({ onClose, onHelp }: { onClose: () => void; onHelp: (h: keyof typeof HELP) => void }) {
   return (
     <Dialog title="מקרא" onClose={onClose}>
-      <span><b style={{ color: 'var(--plus)' }}>קו ירוק</b> עם <b>+</b>: מגביר · <b style={{ color: 'var(--minus)' }}>קו אדום</b> עם <b>−</b>: מחליש</span>
+      <span><b style={{ color: 'var(--plus)' }}>קו ירוק</b> עם <b>+</b>: מגביר · <b style={{ color: 'var(--alert)' }}>קו אדום</b> עם <b>−</b>: מחליש</span>
       <span>קו רגיל: ניסיון אישי · קו עבה: יש ראיה חיצונית. הפרטים בלחיצה על הקשר.</span>
       <span>קו מקווקו עם <b>?</b>: ערפל, הקבוצה עוד לא הכריעה.</span>
       <span>כוכב: לפחות שני קשרים סיבתיים נכנסים.</span>
@@ -892,7 +895,7 @@ function ListView({ pois, causeways, poiName, onDetails }: { pois: MapPoi[]; cau
   const th: React.CSSProperties = { textAlign: 'right', padding: '6px 8px', borderBottom: '1px solid var(--divider)', fontSize: 13, color: 'var(--text-2)' };
   const td: React.CSSProperties = { padding: '6px 8px', borderBottom: '1px solid var(--divider)', fontSize: 14 };
   return (
-    <div id="list-view" style={{ position: 'absolute', inset: 0, overflow: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div id="list-view" tabIndex={-1} aria-label="תצוגת רשימה" style={{ position: 'absolute', inset: 0, overflow: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
       <label className="field" style={{ maxWidth: 320 }}>חיפוש<input placeholder="שם של נקודת עניין" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       {q && shown.length === 0 && <p>לא נמצא ״{q}״. אולי בשם אחר?</p>}
       <h2>נקודות העניין ({pois.length})</h2>

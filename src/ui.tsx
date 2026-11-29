@@ -36,7 +36,7 @@ export function TopBar({ minimal = false }: { minimal?: boolean }) {
         </nav>
       )}
       {user && !minimal && (
-        <button className="avatar" onClick={logOut} title="יציאה" aria-label={`${member?.name || ''} · יציאה`}>
+        <button className="avatar" onClick={logOut} title="יציאה" aria-label={`${initials(member?.name || '')} · ${member?.name || ''} · יציאה`}>
           {initials(member?.name || user.displayName || '')}
         </button>
       )}

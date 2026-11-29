@@ -31,7 +31,7 @@ function GroupCard({ g, members, online }: { g: Group; members: Member[]; online
   const turn = mine.find((m) => m.id === st?.currentUid)?.name;
   return (
     <article className="card">
-      <h3>{groupTitle(g)}</h3>
+      <h2 style={{ fontSize: 18 }}>{groupTitle(g)}</h2>
       <span>כאן {here} מתוך {mine.length}{turn ? ` · התור של ${turn}` : ''}</span>
       {st?.latestDiscussion && <div className="voice small"><span className="voice-title" style={{ fontWeight: 700 }}>שאלה אחרונה לדיון:</span>״{st.latestDiscussion.text}״</div>}
       <Link className="btn secondary" to={`/admin/map/${g.id}`} style={{ marginTop: 'auto' }}>פתיחת המפה</Link>
