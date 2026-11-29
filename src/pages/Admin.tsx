@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collection, doc, onSnapshot, runTransaction, setDoc, Timestamp, updateDoc, increment, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, onSnapshot, runTransaction, setDoc, Timestamp, updateDoc, increment, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
 import { Dialog, TopBar } from '../ui';
@@ -19,6 +19,7 @@ export function Admin() {
   const [copied, setCopied] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [moving, setMoving] = useState<Member | null>(null);
+  const [deleting, setDeleting] = useState<Group | null>(null);
 
   useEffect(() => {
     if (!course) return;
@@ -61,6 +62,19 @@ export function Admin() {
     if (m.groupId) b.update(doc(db, coursePath, 'groups', m.groupId), { memberCount: increment(-1) });
     b.update(doc(db, coursePath, 'members', m.id), { removed: true, groupId: null });
     await b.commit();
+  };
+
+  const deleteGroup = async (g: Group) => {
+    // students in the group go back to "no group"; the group's map is deleted with it
+    const b = writeBatch(db);
+    members.filter((m) => m.groupId === g.id).forEach((m) => b.update(doc(db, coursePath, 'members', m.id), { groupId: null }));
+    await b.commit();
+    for (const sub of ['pois', 'causeways', 'play']) {
+      const snap = await getDocs(collection(db, coursePath, 'groups', g.id, sub));
+      await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
+    }
+    await deleteDoc(doc(db, coursePath, 'groups', g.id));
+    setDeleting(null);
   };
 
   const link = window.location.origin;
@@ -116,7 +130,8 @@ export function Admin() {
                 <ul style={{ margin: 0, paddingInlineStart: 18 }}>
                   {members.filter((m) => m.groupId === g.id && !m.removed).map((m) => <li key={m.id}>{m.name}</li>)}
                 </ul>
-                {g.question && <p className="small muted">שאלת החקר: {g.question}</p>}
+                {g.question && <p className="small muted" dir="auto">שאלת החקר: {g.question}</p>}
+                <button className="link-btn" style={{ alignSelf: 'flex-start', color: 'var(--text-2)', marginTop: 'auto' }} onClick={() => setDeleting(g)}>מחיקת הקבוצה</button>
               </div>
             ))}
           </div>
@@ -151,6 +166,17 @@ export function Admin() {
           <div className="row">
             <button className="btn" onClick={async () => { await setPlay('closed'); setConfirmClose(false); }}>סגירה</button>
             <button className="btn quiet" onClick={() => setConfirmClose(false)}>ביטול</button>
+          </div>
+        </Dialog>
+      )}
+      {deleting && (
+        <Dialog title={`למחוק את קבוצה ${deleting.number}?`} onClose={() => setDeleting(null)}>
+          {members.some((m) => m.groupId === deleting.id)
+            ? <p>יש בקבוצה {members.filter((m) => m.groupId === deleting.id).length} סטודנטים. הם יחזרו ללוח הקבוצות ויבחרו קבוצה מחדש. המפה של הקבוצה תימחק. אי אפשר לבטל.</p>
+            : <p>הקבוצה ריקה. אי אפשר לבטל.</p>}
+          <div className="row">
+            <button className="btn" onClick={() => deleteGroup(deleting)}>מחיקה</button>
+            <button className="btn quiet" onClick={() => setDeleting(null)}>ביטול</button>
           </div>
         </Dialog>
       )}
