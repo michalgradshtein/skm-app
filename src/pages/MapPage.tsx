@@ -99,6 +99,14 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   const poiName = (id: string) => d.pois.find((p) => p.id === id)?.name || '';
   const visibleEdges = d.causeways.filter((c) => c.status !== 'parked' && c.status !== 'returning');
   const proposal = st?.causewayId ? d.causeways.find((c) => c.id === st.causewayId) || null : null;
+  // someone who joins during a vote becomes a voter too (the count only grows; a dropped voter counts as undecided)
+  const liveVoters = proposal && st?.phase === 'voting' ? present.filter((id) => id !== proposal.proposerUid).length : 0;
+  useEffect(() => {
+    if (!proposal || st?.phase !== 'voting' || proposal.proposerUid !== uid) return;
+    const cur = proposal.tally?.voters ?? 0;
+    if (liveVoters > cur) updateDoc(doc(db, gPath, 'causeways', proposal.id), { 'tally.voters': liveVoters }).catch(() => {});
+  }, [liveVoters, proposal?.tally?.voters, st?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const inFocus = sessionOk && (st!.phase === 'listening' || st!.phase === 'voting') && proposal;
   const isProposer = !!proposal && proposal.proposerUid === uid;
   const firstRoundDone = demo ? true : !!group?.firstRoundDone;
@@ -201,7 +209,8 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   async function closeVote() {
     await guard(async () => {
       if (!proposal || !stateRef) return;
-      const t = proposal.tally || EMPTY_TALLY;
+      const t0 = proposal.tally || EMPTY_TALLY;
+      const t = { ...t0, voters: Math.max(t0.voters, t0.yes + t0.no + t0.undecided) };
       const { outcome, final } = decide(t);
       const others = gedges.filter((e) => e.id !== proposal.id);
       const closed = outcome === 'accepted' ? loopClosedBy(gnodes, others, proposal.from, proposal.to, proposal.sign) : null;
@@ -694,6 +703,15 @@ function WaitPanel({ c, poiName, onClose }: { c: MapCauseway; poiName: (id: stri
   );
 }
 
+/** Keep only what was filled in: no empty link or note goes to the database. */
+function cleanEvidence(e: Evidence): Evidence {
+  if (e.kind === 'personal') return { kind: 'personal' };
+  const out: Evidence = { kind: 'external', source: e.source || 'public' };
+  if (e.link?.trim()) out.link = e.link.trim();
+  if (e.note?.trim()) out.note = e.note.trim();
+  return out;
+}
+
 function EvidencePicker({ value, onChange, idp }: { value: Evidence | null; onChange: (e: Evidence) => void; idp: string }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -728,10 +746,10 @@ function VotePanel({ c, poiName, onVote, busy, onHelp, uid, gPath }: { c: MapCau
   }, [c.id, c.round]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = c.tally || EMPTY_TALLY;
   const submit = () => {
-    if (!ev) { setErr('חסר: על מה זה מבוסס.'); return; }
-    if (ev.kind === 'external' && !ev.link && !ev.note) { setErr('לראיה חיצונית צריך קישור או הערה קצרה.'); return; }
     if (!dec) { setErr('חסרה ההחלטה שלך.'); return; }
-    setErr(''); onVote(dec, ev); setSent(true); setEditing(false);
+    if (!ev) { setErr('חסר: על מה ההחלטה מבוססת.'); return; }
+    if (ev.kind === 'external' && !ev.link?.trim() && !ev.note?.trim()) { setErr('לראיה חיצונית צריך קישור או הערה קצרה.'); return; }
+    setErr(''); onVote(dec, cleanEvidence(ev)); setSent(true); setEditing(false);
   };
   return (
     <section className="card" style={{ gap: 8, fontSize: 13 }} aria-label="הצבעה">
@@ -741,14 +759,14 @@ function VotePanel({ c, poiName, onVote, busy, onHelp, uid, gPath }: { c: MapCau
         <span role="status">ההצבעה שלך נשלחה. אפשר לשנות עד הקול האחרון.</span>
         <button className="btn quiet" onClick={() => setEditing(true)}>שינוי</button>
       </> : <>
-        <span style={{ fontWeight: 700 }}>1. על מה ההחלטה שלי מבוססת? <button className="link-btn" onClick={() => onHelp('evidence')} aria-label="על מה זה מבוסס?">?</button></span>
-        <EvidencePicker value={ev} onChange={setEv} idp="vote" />
-        <span style={{ fontWeight: 700 }}>2. ההחלטה שלי</span>
+        <span style={{ fontWeight: 700 }}>1. ההחלטה שלי</span>
         <div role="radiogroup" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {([['yes', 'השתכנעתי'], ['no', 'לא השתכנעתי'], ['undecided', 'עוד לא הכרעתי']] as const).map(([k, l]) => (
-            <label key={k} className="row" style={{ gap: 6, cursor: 'pointer' }}><input type="radio" name="decision" checked={dec === k} onChange={() => setDec(k)} />{l}</label>
+            <label key={k} className="row" style={{ gap: 6, cursor: 'pointer' }}><input type="radio" name="decision" checked={dec === k} onChange={() => { setDec(k); setErr(''); }} />{l}</label>
           ))}
         </div>
+        <span style={{ fontWeight: 700 }}>2. על מה ההחלטה שלי מבוססת? <button className="link-btn" onClick={() => onHelp('evidence')} aria-label="על מה זה מבוסס?">?</button></span>
+        <EvidencePicker value={ev} onChange={(e) => { setEv(e); setErr(''); }} idp="vote" />
         {err && <span className="error" role="alert">{err}</span>}
         <button className="btn" disabled={busy} onClick={submit}>שליחת ההצבעה</button>
       </>}
@@ -776,9 +794,9 @@ function NewCausePanel({ pois, preset, onCancel, onSubmit, onHelp, busy, existin
     if (!from || !to || from === to) { setErr('קשר סיבתי מחבר שתי נקודות עניין שונות.'); return; }
     if (dup) { setErr('הקשר הזה כבר במפה.'); return; }
     if (!ev) { setErr('חסר: על מה זה מבוסס.'); return; }
-    if (ev.kind === 'external' && !ev.link && !ev.note) { setErr('לראיה חיצונית צריך קישור או הערה קצרה.'); return; }
+    if (ev.kind === 'external' && !ev.link?.trim() && !ev.note?.trim()) { setErr('לראיה חיצונית צריך קישור או הערה קצרה.'); return; }
     if (why.length > 140) { setErr('משפט אחד מספיק, עד 140 תווים.'); return; }
-    onSubmit({ from, to, sign, why: why.trim(), evidence: ev, zoneId: preset?.zoneId });
+    setErr(''); onSubmit({ from, to, sign, why: why.trim(), evidence: cleanEvidence(ev), zoneId: preset?.zoneId });
   };
   return (
     <section className="card" style={{ gap: 8, fontSize: 13 }} aria-label="קשר סיבתי חדש">
@@ -797,7 +815,7 @@ function NewCausePanel({ pois, preset, onCancel, onSubmit, onHelp, busy, existin
       {loop && <span style={{ color: 'var(--loop)', fontWeight: 700 }}>הקשר הזה סוגר לולאה {loopTypeHe(loop.type)} של {loop.ids.length} נקודות עניין. אחרי ההוספה אפשר לראות אותה במפה.</span>}
       <label className="field" style={{ fontSize: 13 }}>למה? (משפט אחד)<textarea dir="auto" rows={2} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
       <span style={{ fontWeight: 600 }}>על מה זה מבוסס? <button className="link-btn" onClick={() => onHelp('evidence')} aria-label="על מה זה מבוסס?">?</button></span>
-      <EvidencePicker value={ev} onChange={setEv} idp="new" />
+      <EvidencePicker value={ev} onChange={(e) => { setEv(e); setErr(''); }} idp="new" />
       {err && <span className="error" role="alert">{err}</span>}
       <div className="row"><button className="btn" disabled={busy} onClick={submit}>הוספה למפה</button><button className="link-btn" onClick={onCancel}>ביטול</button></div>
       <HelpLink id="causeway">מה זה קשר סיבתי טוב?</HelpLink>

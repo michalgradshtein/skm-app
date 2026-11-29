@@ -26,5 +26,7 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 // Offline cache keeps the last map on screen when the connection drops (spec 7.11).
 export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+  // an empty optional field (e.g. no link, only a note) is left out instead of failing the save
+  ignoreUndefinedProperties: true,
 });
 export const rtdb = getDatabase(app);
