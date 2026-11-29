@@ -83,6 +83,15 @@ service cloud.firestore {
               || get(/databases/$(database)/documents/courses/$(c)/groups/$(g)/causeways/$(k)).data.proposerUid == request.auth.uid);
           }
         }
+        // Intervention ideas at leverage points (report, Release 2): the whole group sees them, with the author's name.
+        match /interventions/{i} {
+          allow read: if canSee(g);
+          allow create: if isInstructor() || (inGroup(g) && request.resource.data.authorUid == request.auth.uid
+            && request.resource.data.keys().hasOnly(['poiId', 'text', 'direction', 'authorUid', 'authorName', 'createdAt'])
+            && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 200
+            && request.resource.data.direction in ['up', 'down']);
+          allow delete: if isInstructor() || (inGroup(g) && resource.data.authorUid == request.auth.uid);
+        }
         match /play/{d} {
           allow read: if canSee(g);
           allow write: if isInstructor() || canPlay(g);

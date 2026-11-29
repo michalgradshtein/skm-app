@@ -128,10 +128,18 @@ export function GroupHome() {
                 <button className="btn secondary" style={{ marginTop: 'auto' }} onClick={() => setShowScore(true)}>{course.leaderboardOn ? 'פירוט וטבלת הניקוד' : 'פירוט הניקוד'}</button>
               </article>
             )}
-            <article className="card dashed">
-              <h3>דוח הניתוח</h3>
-              <p>דוח הניתוח עוד לא פורסם. הוא יפורסם כשיהיה מוכן.</p>
-            </article>
+            {course?.reportOn ? (
+              <article className="card">
+                <h3>דוח הניתוח</h3>
+                <p>מה המפה שלכם אומרת, ואיפה אפשר לפעול. הדוח מתעדכן עם המפה.</p>
+                <Link to="/report" className="btn secondary" style={{ marginTop: 'auto' }}>לדוח הניתוח</Link>
+              </article>
+            ) : (
+              <article className="card dashed">
+                <h3>דוח הניתוח</h3>
+                <p>דוח הניתוח עוד לא פורסם. הוא יפורסם כשיהיה מוכן.</p>
+              </article>
+            )}
           </div>
         </section>
       </main>

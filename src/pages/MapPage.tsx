@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import { NavLink, Link, useSearchParams } from 'react-router-dom';
 import {
   collection, doc, getDoc, increment, onSnapshot, runTransaction, serverTimestamp, updateDoc, writeBatch,
 } from 'firebase/firestore';
@@ -50,6 +50,9 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   const [legend, setLegend] = useState(false);
   const [help, setHelp] = useState<keyof typeof HELP | null>(null);
   const [selectedPoi, setSelectedPoi] = useState<string | null>(null);
+  // the report can open the map focused on one POI: /map?poi=<id>
+  const [params, setParams] = useSearchParams();
+  const focusPoi = params.get('poi');
   const [loopShown, setLoopShown] = useState<number | null>(null);
   const [mapLoop, setMapLoop] = useState<number | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
@@ -151,6 +154,12 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   const canMove = (isInstructor || (sessionOk && playOpen && !!st?.order.includes(uid))) && connected;
 
   // focus the map on the proposal
+  useEffect(() => {
+    if (!focusPoi || !d.pois.some((p) => p.id === focusPoi)) return;
+    setSelectedPoi(focusPoi); setPanel({ kind: 'poi', id: focusPoi }); setPanelOpen(true);
+    setTimeout(() => canvas.current?.focusOn([focusPoi]), 200);
+    setParams({}, { replace: true });
+  }, [focusPoi, d.pois.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (inFocus && proposal) { setFull(false); canvas.current?.focusOn([proposal.from, proposal.to]); } }, [inFocus ? proposal?.id : null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (st?.discussion) setFull(false); }, [st?.discussion?.key]);
   // the map is drawn anew when entering or leaving full screen: show all of it
@@ -687,7 +696,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 
 // ---------- small parts ----------
 function MapShell({ children, title, status, demo, onSkip }: { children: React.ReactNode; title: string; status?: React.ReactNode; demo?: boolean; onSkip?: () => void }) {
-  const { isInstructor, workOpen } = useSession();
+  const { isInstructor, workOpen, course } = useSession();
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <header className="topbar" style={{ height: 48, padding: '0 16px', gap: 14 }}>
@@ -695,7 +704,7 @@ function MapShell({ children, title, status, demo, onSkip }: { children: React.R
         <Link to="/" className="brand" style={{ fontSize: 16, whiteSpace: 'nowrap' }}><Mark />מיפוי ידע אסטרטגי</Link>
         <nav className="nav" aria-label="ניווט" style={{ fontSize: 14, whiteSpace: 'nowrap' }}>
           {isInstructor ? <NavLink to="/admin">ניהול</NavLink> : <>
-            <NavLink to="/group">דף הקבוצה</NavLink>{workOpen && <NavLink to="/me">האזור האישי</NavLink>}<NavLink to="/map">המפה</NavLink><span aria-disabled="true">הדוח</span>
+            <NavLink to="/group">דף הקבוצה</NavLink>{workOpen && <NavLink to="/me">האזור האישי</NavLink>}<NavLink to="/map">המפה</NavLink>{course?.reportOn ? <NavLink to="/report">הדוח</NavLink> : <span aria-disabled="true">הדוח</span>}
           </>}
         </nav>
         <span style={{ flex: 1, minWidth: 0, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

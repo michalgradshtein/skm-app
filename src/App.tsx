@@ -7,9 +7,10 @@ import { GroupHome } from './pages/GroupHome';
 import { CausewayEdit, MyZone, PoiEdit } from './pages/Zone';
 import { Admin } from './pages/Admin';
 import { MapPage } from './pages/MapPage';
-import { InstructorMap, Live, Zones } from './pages/Instructor';
+import { InstructorMap, InstructorReport, Live, Zones } from './pages/Instructor';
 import { useHealZone } from './heal';
 import { Details } from './pages/Details';
+import { ReportPage } from './pages/Report';
 import { ScoreSync } from './ScoreParts';
 
 function Gate() {
@@ -26,6 +27,7 @@ function Gate() {
         <Route path="/admin/live" element={<Live />} />
         <Route path="/admin/zones" element={<Zones />} />
         <Route path="/admin/map/:gid" element={<InstructorMap />} />
+        <Route path="/admin/report/:gid" element={<InstructorReport />} />
         <Route path="/demo" element={<MapPage demo />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>
@@ -59,6 +61,7 @@ function Gate() {
         <Route path="/me/causeway/:id" element={<CausewayEdit />} />
       </>}
       <Route path="/map" element={<MapPage />} />
+      {course.reportOn && <Route path="/report" element={<ReportPage />} />}
       <Route path="/demo" element={<MapPage demo />} />
       <Route path="*" element={<Navigate to="/group" replace />} />
     </Routes>

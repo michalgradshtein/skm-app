@@ -7,6 +7,7 @@ import { usePresence } from '../presence';
 import { Dialog, TopBar } from '../ui';
 import { groupTitle } from './Groups';
 import { MapPage } from './MapPage';
+import { ReportPage } from './Report';
 import type { Group, Member, ZonePoi } from '../types';
 import type { PlayState } from '../play';
 
@@ -35,7 +36,7 @@ function GroupCard({ g, members, online }: { g: Group; members: Member[]; online
       <span>כאן {here} מתוך {mine.length}{turn ? ` · התור של ${turn}` : ''}</span>
       <span className="small">ניקוד: <strong style={{ color: 'var(--ink)' }}>{g.score ?? 0}</strong></span>
       {st?.latestDiscussion && <div className="voice small"><span className="voice-title" style={{ fontWeight: 700 }}>שאלה אחרונה לדיון:</span>״{st.latestDiscussion.text}״</div>}
-      <Link className="btn secondary" to={`/admin/map/${g.id}`} style={{ marginTop: 'auto' }}>פתיחת המפה</Link>
+      <div className="row" style={{ marginTop: 'auto' }}><Link className="btn secondary" to={`/admin/map/${g.id}`}>פתיחת המפה</Link><Link className="btn quiet" to={`/admin/report/${g.id}`}>הדוח</Link></div>
     </article>
   );
 }
@@ -91,6 +92,11 @@ export function Live() {
       )}
     </>
   );
+}
+
+export function InstructorReport() {
+  const { gid } = useParams();
+  return <ReportPage groupIdProp={gid} />;
 }
 
 export function InstructorMap() {

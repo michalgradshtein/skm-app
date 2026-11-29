@@ -124,3 +124,40 @@ button, input, textarea, select { font-family: inherit; font-size: inherit; colo
   .topbar { padding: 0 14px; }
   .page { padding: 24px 16px; }
 }
+
+/* ---------- S7 · דוח הניתוח (Release 2) ---------- */
+.report h1 { font-size: 34px; font-weight: 400; color: var(--ink); }
+.report-q { font-size: 18px; font-weight: 700; color: var(--ink); }
+.report-lead { font-size: 18px; color: var(--ink); background: var(--surface); border-radius: 8px; padding: 18px 22px; border-top: 3px solid var(--gold); box-shadow: var(--shadow-card); }
+.report h2 { font-size: 22px; color: var(--ink); line-height: 1.25; }
+.report h3 { font-size: 16px; color: var(--ink); }
+.report-map { position: relative; height: clamp(320px, 58vh, 500px); background: var(--cream); border-radius: 8px; box-shadow: inset 0 0 0 1px var(--divider); overflow: hidden; }
+.report-panel { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--cream); border-radius: 8px; padding: 10px 14px; }
+.act { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px dashed var(--action); background: var(--surface); color: var(--action); font-weight: 600; font-size: 14px; cursor: pointer; font-family: inherit; }
+.sw { width: 22px; height: 14px; border-radius: 7px; display: inline-block; vertical-align: middle; }
+.big { font-size: 32px; font-weight: 700; color: var(--ink); line-height: 1.1; }
+.report-block { display: flex; flex-direction: column; gap: 4px; padding-top: 14px; border-top: 1px solid var(--divider); }
+.report-list { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 6px; }
+.report-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.report-tag { font-size: 14px; font-weight: 700; color: var(--purple); }
+.report-bar { height: 12px; border-radius: 999px; background: var(--cream); box-shadow: inset 0 0 0 1px var(--divider); overflow: hidden; }
+.report-bar i { display: block; height: 100%; background: var(--plus); }
+.report-up { color: var(--plus); font-weight: 700; }
+.report-down { color: var(--alert); font-weight: 700; }
+.report-ideas { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.report-idea { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; background: var(--cream); border-radius: 8px; padding: 8px 12px; }
+.report-ideaform { display: flex; flex-direction: column; gap: 8px; background: var(--cream); border-radius: 8px; padding: 12px; }
+.report-ideaform textarea { font: inherit; font-size: 16px; min-height: 72px; padding: 8px 10px; border-radius: 4px; border: 1px solid var(--faded-line); background: var(--surface); color: var(--text); resize: vertical; }
+.report-toast { position: fixed; inset-inline: 16px; bottom: 16px; margin: 0 auto; max-width: 560px; background: var(--ink); color: #fff; border-radius: 8px; padding: 12px 16px; z-index: 50; display: none; }
+.report-toast.on { display: block; }
+.kgrid { display: grid; grid-template-columns: 24px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 24px; gap: 4px; direction: ltr; }
+.kgrid-y { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font-size: 14px; color: var(--text-2); direction: rtl; }
+.kgrid-x { grid-column: 2; text-align: center; font-size: 14px; color: var(--text-2); direction: rtl; }
+.kgrid-q { position: relative; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; border-radius: 8px; overflow: hidden; min-height: 280px; box-shadow: inset 0 0 0 1px var(--divider); }
+.kgrid-q > div { padding: 10px 12px; direction: rtl; font-size: 14px; color: var(--text-2); display: flex; flex-direction: column; gap: 2px; box-shadow: inset 0 0 0 .5px var(--divider); }
+.kgrid-q > div strong, .kgrid-q .qtag { color: var(--ink); }
+.kgrid-q .qtag { font-weight: 700; }
+.kgrid-q > div.on { box-shadow: inset 0 0 0 3px var(--action); }
+.kgrid-dot { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: var(--action); border: 3px solid var(--surface); box-shadow: 0 0 0 2px var(--action); transform: translate(-50%, 50%); }
+.kgrid-label { position: absolute; font-size: 14px; font-weight: 700; color: var(--action); white-space: nowrap; background: var(--surface); padding: 0 6px; border-radius: 4px; direction: rtl; }
+@media (max-width: 600px) { .kgrid-label { display: none; } .kgrid-q { min-height: 320px; } .kgrid-q .qd { display: none; } .report h2 { font-size: 20px; } .big { font-size: 28px; } }

@@ -20,7 +20,7 @@ export function initials(name: string) {
 }
 
 export function TopBar({ minimal = false }: { minimal?: boolean }) {
-  const { member, user, logOut, isInstructor, group, workOpen } = useSession();
+  const { member, user, logOut, isInstructor, group, workOpen, course } = useSession();
   return (
     <header className="topbar">
       <Link to="/" className="brand"><Mark />מיפוי ידע אסטרטגי</Link>
@@ -31,7 +31,7 @@ export function TopBar({ minimal = false }: { minimal?: boolean }) {
           {group && <NavLink to="/group">דף הקבוצה</NavLink>}
           {group && workOpen && <NavLink to="/me">האזור האישי</NavLink>}
           {group && <NavLink to="/map">המפה</NavLink>}
-          {group && <span aria-disabled="true">הדוח</span>}
+          {group && (course?.reportOn ? <NavLink to="/report">הדוח</NavLink> : <span aria-disabled="true">הדוח</span>)}
           {isInstructor && <NavLink to="/admin">ניהול</NavLink>}
         </nav>
       )}

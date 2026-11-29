@@ -17,6 +17,19 @@ export interface Course {
   scoreOn?: boolean;
   /** students can open the leaderboard of all groups (Michal, Nov 29: changes ADR 26). Missing = off */
   leaderboardOn?: boolean;
+  /** students can open their group's analysis report (Release 2). Missing = off */
+  reportOn?: boolean;
+}
+
+/** An intervention idea at a leverage point, shared with the whole group (report, Release 2; changes ADR 14) */
+export interface Intervention {
+  id: string;
+  poiId: string;
+  text: string;
+  direction: 'up' | 'down';
+  authorUid: string;
+  authorName: string;
+  createdAt?: Timestamp;
 }
 
 export interface Member {

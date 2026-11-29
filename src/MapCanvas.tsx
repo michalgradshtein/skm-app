@@ -23,6 +23,10 @@ interface Props {
   proposedEdge: string | null;
   canDrag: boolean;
   faded?: boolean;
+  /** POIs to ring in teal (the report's leverage points) */
+  marked?: Set<string>;
+  /** elements to keep in full colour while everything else fades (the report's FOG view) */
+  focus?: { nodes: string[]; edges: string[] } | null;
   onSelectPoi(id: string | null): void;
   onSelectEdge(id: string): void;
   onDragEnd(id: string, x: number, y: number): void;
@@ -80,6 +84,8 @@ const style: any[] = [
     'line-color': T.ink, 'target-arrow-color': T.ink, width: 5, 'arrow-scale': 1.0, 'z-index': 999, 'z-compound-depth': 'top',
     color: '#FFFFFF', 'text-background-color': T.action, 'text-border-color': T.action, 'font-size': 14,
   } },
+  { selector: 'node.marked', style: { 'border-width': 3.5, 'border-color': T.action } },
+  { selector: 'edge.focused', style: { width: 5, 'z-index': 99 } },
   { selector: '.inloop', style: { 'underlay-color': T.loop, 'underlay-opacity': 0.4, 'underlay-padding': 6 } },
   { selector: 'node.inloop', style: { 'underlay-opacity': 0.5, 'underlay-padding': 4, 'underlay-shape': 'round-rectangle' } },
 ];
@@ -151,8 +157,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
   useEffect(() => {
     const cy = cyRef.current!;
     cy.batch(() => {
-      cy.elements().removeClass('star selected faded seethrough inloop proposed');
-      cy.nodes().forEach((n) => { if (p.starred.has(n.id())) n.addClass('star'); });
+      cy.elements().removeClass('star selected faded seethrough inloop proposed marked focused');
+      cy.nodes().forEach((n) => { if (p.starred.has(n.id())) n.addClass('star'); if (p.marked?.has(n.id())) n.addClass('marked'); });
       if (p.proposedEdge) {
         const e = cy.getElementById(p.proposedEdge);
         e.addClass('proposed');
@@ -163,6 +169,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
         p.loop.nodes.forEach((id) => cy.getElementById(id).removeClass('faded').addClass('inloop'));
         p.loop.edges.forEach((id) => cy.getElementById(id).removeClass('faded').addClass('inloop'));
         if (p.selectedPoi) cy.getElementById(p.selectedPoi).addClass('selected');
+      } else if (p.focus) {
+        cy.elements().addClass('faded');
+        p.focus.nodes.forEach((id) => cy.getElementById(id).removeClass('faded'));
+        p.focus.edges.forEach((id) => cy.getElementById(id).removeClass('faded').addClass('focused'));
       } else if (p.selectedPoi) {
         const n = cy.getElementById(p.selectedPoi);
         const ego = n.closedNeighborhood();
@@ -173,7 +183,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
       cy.nodes().grabify();
       if (!p.canDrag) cy.nodes().ungrabify();
     });
-  }, [p.starred, p.selectedPoi, p.loop, p.proposedEdge, p.canDrag, p.faded, p.pois, p.edges]);
+  }, [p.starred, p.selectedPoi, p.loop, p.proposedEdge, p.canDrag, p.faded, p.pois, p.edges, p.marked, p.focus]);
 
   useImperativeHandle(ref, () => ({
     zoomIn: () => { const cy = cyRef.current!; cy.zoom({ level: cy.zoom() * 1.25, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }); },

@@ -171,6 +171,16 @@ export function Admin() {
         </section>
 
         <section className="card">
+          <h2>דוח הניתוח: <Status tone={course.reportOn ? 'on' : 'off'}>{course.reportOn ? 'פתוח לסטודנטים' : 'סגור'}</Status></h2>
+          <p className="muted">כשהוא פתוח, כל קבוצה רואה את הדוח של המפה שלה, והוא מתעדכן עם המפה. את הדוח של כל קבוצה אפשר לראות תמיד מהתצוגה החיה (״הדוח״).</p>
+          <div className="row">
+            {course.reportOn
+              ? <button className="btn secondary" onClick={() => updateDoc(doc(db, coursePath), { reportOn: false })}>סגירה</button>
+              : <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { reportOn: true })}>פתיחה לסטודנטים</button>}
+          </div>
+        </section>
+
+        <section className="card">
           <h2>בניית המפה הקבוצתית: <Status tone={PLAY_TONE[course.groupPlay]}>{PLAY_LABEL[course.groupPlay]}</Status></h2>
           <div className="row">
             {course.groupPlay !== 'open' && <button className="btn" onClick={() => setPlay('open')}>פתיחה</button>}
