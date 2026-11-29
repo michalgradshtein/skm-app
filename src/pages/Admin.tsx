@@ -145,7 +145,7 @@ export function Admin() {
         <section className="card" aria-labelledby="signin-h">
           <div className="row between">
             <h2 id="signin-h">מי נכנס</h2>
-            {!editTotal && <button className="link-btn" onClick={() => { setTotalDraft(total ? String(total) : ''); setEditTotal(true); }}>{total ? 'שינוי מספר הסטודנטים' : 'כמה סטודנטים יש בקורס?'}</button>}
+            {total > 0 && !editTotal && <button className="link-btn" onClick={() => { setTotalDraft(String(total)); setEditTotal(true); }}>שינוי מספר הסטודנטים</button>}
           </div>
           {total ? <>
             <p><strong style={{ fontSize: 32, color: 'var(--ink)' }}>{students.length}</strong> <span style={{ fontSize: 18 }}>מתוך {total} סטודנטים נכנסו ({pct}%)</span></p>
@@ -154,12 +154,12 @@ export function Admin() {
             </div>
           </> : <p><strong style={{ fontSize: 32, color: 'var(--ink)' }}>{students.length}</strong> <span style={{ fontSize: 18 }}>סטודנטים נכנסו</span></p>}
           <p className="muted">עם מספר תעודת זהות: {withId} ({share(withId)}%) · בקבוצה: {inGroup} ({share(inGroup)}%). {total ? 'האחוזים מתוך כל הסטודנטים בקורס.' : 'האחוזים מתוך מי שנכנסו.'} בלי קבוצות מוסתרות (בודקים).</p>
-          {editTotal && (
+          {(editTotal || !total) && (
             <div className="row">
-              <label className="field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>מספר הסטודנטים בקורס
+              <label className="field" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>{total ? 'מספר הסטודנטים בקורס' : 'כמה סטודנטים יש בקורס? כך יופיע גם האחוז מכל הקורס.'}
                 <input type="number" min={1} max={500} inputMode="numeric" value={totalDraft} onChange={(e) => setTotalDraft(e.target.value)} style={{ width: 100 }} /></label>
               <button className="btn" onClick={async () => { const n = parseInt(totalDraft, 10); if (n > 0) await updateDoc(doc(db, coursePath), { expectedStudents: n }); setEditTotal(false); }}>שמירה</button>
-              <button className="btn quiet" onClick={() => setEditTotal(false)}>ביטול</button>
+              {total > 0 && <button className="btn quiet" onClick={() => setEditTotal(false)}>ביטול</button>}
             </div>
           )}
         </section>
