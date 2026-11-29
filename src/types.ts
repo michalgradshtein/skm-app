@@ -23,6 +23,14 @@ export interface Course {
   expectedStudents?: number;
   /** a soft two-minute sand timer for each causeway proposal, as in the original game. Missing = off */
   timerOn?: boolean;
+  /** game: "מה עשינו היום" when group play is paused or closed. Missing = off */
+  recapOn?: boolean;
+  /** game: the team goal, depth 0.50 (the original game's win). Missing = off */
+  goalOn?: boolean;
+  /** game: one surprise card per session, after the first full round. Missing = off */
+  surpriseOn?: boolean;
+  /** when the current group-play session was opened (for the recap) */
+  playOpenedAt?: Timestamp;
 }
 
 /** An intervention idea at a leverage point, shared with the whole group (report, Release 2; changes ADR 14) */

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { collection, deleteDoc, deleteField, doc, getDocs, onSnapshot, runTransaction, setDoc, Timestamp, updateDoc, increment, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDocs, onSnapshot, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, increment, writeBatch } from 'firebase/firestore';
 import { db, INSTRUCTOR_EMAIL } from '../firebase';
 import { coursePath, useSession } from '../session';
 import { Dialog, TopBar } from '../ui';
@@ -68,7 +68,7 @@ export function Admin() {
 
   const setPlay = async (p: GroupPlay) => {
     const upd: Record<string, unknown> = { groupPlay: p };
-    if (p === 'open' && course?.groupPlay !== 'paused') upd.playSessionId = increment(1);
+    if (p === 'open' && course?.groupPlay !== 'paused') { upd.playSessionId = increment(1); upd.playOpenedAt = serverTimestamp(); }
     await updateDoc(doc(db, coursePath), upd);
   };
 
@@ -212,14 +212,25 @@ export function Admin() {
           </div>
         </section>
 
-        <section className="card">
-          <h2>שעון חול: <Status tone={course.timerOn ? 'on' : 'off'}>{course.timerOn ? 'פועל' : 'כבוי'}</Status></h2>
-          <p className="muted">שתי דקות לכל הצעה של קשר סיבתי, מההסבר ועד ההצבעה, כמו במשחק המקורי. השעון רק מראה את הזמן. הוא לא עוצר אף אחד.</p>
-          <div className="row">
-            {course.timerOn
-              ? <button className="btn secondary" onClick={() => updateDoc(doc(db, coursePath), { timerOn: false })}>כיבוי</button>
-              : <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { timerOn: true })}>הפעלה</button>}
-          </div>
+        <section className="card" aria-labelledby="game-h">
+          <h2 id="game-h">רכיבי משחק</h2>
+          <p className="muted">כל רכיב נפתח ונסגר בנפרד. סטודנטים רואים רק רכיבים פועלים.</p>
+          {([
+            ['timerOn', 'שעון חול', 'שתי דקות לכל הצעה של קשר סיבתי, מההסבר ועד ההצבעה, כמו במשחק המקורי. רק מראה את הזמן, לא עוצר אף אחד.'],
+            ['recapOn', 'מה עשינו היום', 'כשמשהים או סוגרים את בניית המפה, כל קבוצה רואה מה נוסף למפה במפגש: נקודות, קשרים, כוכבים, לולאות.'],
+            ['goalOn', 'המטרה של הקבוצה', 'הניצחון מהמשחק המקורי: חצי מהנקודות במפה עם כוכב זהב (עומק 0.50). נספר מ־8 נקודות עניין.'],
+            ['surpriseOn', 'קלף הפתעה', 'פעם במפגש, אחרי סבב שלם, שאלה מפתיעה לכל הקבוצה. לא עוצרת את התורות.'],
+          ] as const).map(([key, title, text]) => (
+            <div key={key} className="row between" style={{ borderTop: '1px solid var(--divider)', paddingTop: 12, alignItems: 'flex-start' }}>
+              <div style={{ flex: 1, minWidth: 240 }}>
+                <h3 style={{ margin: 0 }}>{title} <Status tone={course[key] ? 'on' : 'off'}>{course[key] ? 'פועל' : 'כבוי'}</Status></h3>
+                <p className="muted" style={{ margin: '4px 0 0' }}>{text}</p>
+              </div>
+              {course[key]
+                ? <button className="btn secondary" onClick={() => updateDoc(doc(db, coursePath), { [key]: false })}>כיבוי</button>
+                : <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { [key]: true })}>הפעלה</button>}
+            </div>
+          ))}
         </section>
 
         <section className="card">

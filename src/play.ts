@@ -17,7 +17,8 @@ export interface MapPoi {
 export interface MapCauseway {
   id: string; from: string; to: string; sign: Sign; why: string; proposerUid: string; proposerName: string;
   proposerEvidence: Evidence; status: 'listening' | 'voting' | 'accepted' | 'parked' | 'fog' | 'returning';
-  round: number; tally: Tally; lastResult?: { outcome: 'accepted' | 'parked' | 'fog'; yes: number; no: number; undecided: number; personal: number; external: number };
+  round: number; tally: Tally; lastResult?: { outcome: 'accepted' | 'parked' | 'fog'; yes: number; no: number; undecided: number; personal: number; external: number; at?: number };
+  createdAt?: Timestamp;
   hasExternal: boolean; zoneCausewayId?: string | null; previousStatus?: string;
 }
 export interface PlayState {
@@ -29,6 +30,9 @@ export interface PlayState {
   resultFor?: string | null;
   /** when listening began on the proposal in focus (ms, the proposer's clock): drives the soft two-minute timer */
   timerAt?: number | null;
+  /** game: this session's surprise card; done = the group talked about it */
+  surprise?: { key: string; text: string; sessionId: number; done: boolean } | null;
+  surprisesUsed?: string[];
 }
 
 export const EMPTY_TALLY: Tally = { yes: 0, no: 0, undecided: 0, personal: 0, external: 0, voters: 0 };

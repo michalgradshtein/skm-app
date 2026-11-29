@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Link, useSearchParams } from 'react-router-dom';
 import {
-  collection, doc, getDoc, increment, onSnapshot, runTransaction, serverTimestamp, updateDoc, writeBatch,
+  arrayUnion, collection, doc, getDoc, increment, onSnapshot, runTransaction, serverTimestamp, updateDoc, writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
@@ -17,6 +17,7 @@ import { GROUP_SIZE, type Group, type Sign } from '../types';
 import { groupTitle } from './Groups';
 import { groupScore, POINTS } from '../score';
 import { ScoreDialog } from '../ScoreParts';
+import { countHe, GOAL, pickSurprise, sessionRecap, teamGoal, type Recap } from '../game';
 
 type Panel =
   | { kind: 'turn' } | { kind: 'addPoi' } | { kind: 'addCause' } | { kind: 'revote' }
@@ -123,6 +124,23 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     if (got.length) setMoments(got);
   }, [score]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!moments.length) return; const t = setTimeout(() => setMoments([]), 12000); return () => clearTimeout(t); }, [moments]);
+  // ---------- game: the team goal, the session recap, the surprise card ----------
+  const goal = teamGoal(score.pois, score.stars);
+  const [won, setWon] = useState(false);
+  const wasReached = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (wasReached.current === null || Date.now() - mountedAt.current < 2500) { wasReached.current = goal.reached; return; }
+    if (goal.reached && !wasReached.current) setWon(true);
+    wasReached.current = goal.reached;
+  }, [goal.reached]);
+  useEffect(() => { if (!won) return; const t = setTimeout(() => setWon(false), 15000); return () => clearTimeout(t); }, [won]);
+  const recap = useMemo(() => {
+    if (!course?.recapOn || !course.playOpenedAt || course.groupPlay === 'open' || demo) return null;
+    return sessionRecap(
+      d.pois.map((p) => ({ id: p.id, name: p.name, measure: p.measure, createdAt: p.createdAt?.toMillis() })),
+      d.causeways.map((c) => ({ id: c.id, from: c.from, to: c.to, sign: c.sign, status: c.status, hasExternal: c.hasExternal, round: c.round, createdAt: c.createdAt?.toMillis(), resultAt: c.lastResult?.at })),
+      course.playOpenedAt.toMillis());
+  }, [course?.recapOn, course?.playOpenedAt, course?.groupPlay, demo, d.pois, d.causeways]);
   const poiName = (id: string) => d.pois.find((p) => p.id === id)?.name || '';
   const visibleEdges = d.causeways.filter((c) => c.status !== 'parked' && c.status !== 'returning');
   const proposal = st?.causewayId ? d.causeways.find((c) => c.id === st.causewayId) || null : null;
@@ -333,6 +351,10 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
       } catch { /* the turn still passes */ }
     }
     if (wrapped && !firstRoundDone && !demo && group) b.update(doc(db, coursePath, 'groups', group.id), { firstRoundDone: true });
+    if (wrapped && course?.surpriseOn && st.surprise?.sessionId !== st.sessionId) {
+      const card = pickSurprise(st.surprisesUsed || []);
+      b.update(stateRef, { surprise: { ...card, sessionId: st.sessionId, done: false }, surprisesUsed: arrayUnion(card.key) });
+    }
     await b.commit();
     setNotice(passing ? '' : '');
     setPanel({ kind: 'turn' });
@@ -588,6 +610,17 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
         )}
       </> : <ListView pois={d.pois} causeways={d.causeways} poiName={poiName} onDetails={(id) => setPanel({ kind: 'edge', id })} />}
       {discussionCard}
+      {course?.surpriseOn && st?.surprise && !st.surprise.done && st.surprise.sessionId === st.sessionId && sessionOk && (
+        <section aria-labelledby="surprise-h" style={{ position: 'absolute', left: '50%', bottom: 14, transform: 'translateX(-50%)', width: 420, maxWidth: 'calc(100% - 28px)', zIndex: 19,
+          background: '#fff', border: '2px solid var(--gold)', borderRadius: 8, boxShadow: '0 8px 24px rgba(29,62,69,0.14)', padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6-4.9-4.6 6.6-.8z" fill="#CAA16C" stroke="#1D3E45" strokeWidth="1.4" strokeLinejoin="round" /></svg>
+            קלף הפתעה · לכל הקבוצה</span>
+          <strong id="surprise-h" style={{ fontSize: 18, lineHeight: 1.4, fontWeight: 600, color: 'var(--ink)' }}>{st.surprise.text}</strong>
+          <span style={{ fontSize: 14 }}>מדברים על זה בזום, בלי לעצור את התורות. ואז:</span>
+          <button className="btn secondary" style={{ alignSelf: 'flex-start' }} disabled={!connected} onClick={() => stateRef && updateDoc(stateRef, { 'surprise.done': true }).catch(() => {})}>דיברנו על זה</button>
+        </section>
+      )}
       {!connected && (
         <div role="alert" style={{ position: 'absolute', right: 10, top: 10, left: 10, background: '#fff', border: '2px solid var(--alert)', borderRadius: 8, padding: '10px 14px', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', zIndex: 30 }}>
           <strong style={{ color: 'var(--alert)' }}>החיבור נותק. מנסים להתחבר שוב…</strong>
@@ -637,12 +670,14 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
           <button className="btn quiet" aria-expanded={panelOpen} aria-controls="panel" style={{ alignSelf: 'flex-start', minHeight: 32 }} onClick={() => setPanelOpen(!panelOpen)}>{panelOpen ? 'צמצום ›' : '‹'}</button>
           {panelOpen && <>
             {playOpen && turnCard}
+            {recap && <RecapCard r={recap} showPoints={scoreOn} />}
             {scoreOn && !inFocus && panel.kind === 'turn' && (
               <section className="card row between" style={{ flexDirection: 'row', gap: 6, fontSize: 13, padding: '10px 12px', borderTop: '3px solid var(--gold)' }}>
                 <span>ניקוד הקבוצה: <strong style={{ fontSize: 16, color: 'var(--ink)' }}>{score.total}</strong></span>
                 <button className="link-btn" onClick={() => setShowScore(true)}>פירוט</button>
               </section>
             )}
+            {course?.goalOn && !inFocus && panel.kind === 'turn' && <GoalCard g={goal} won={won} />}
             {scoreOn && moments.length > 0 && (
               <section className="card" role="status" style={{ gap: 4, fontSize: 13, boxShadow: '0 0 0 2px var(--gold)' }}>
                 {moments.map((m, i) => m.kind === 'star'
@@ -690,12 +725,49 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
         </Dialog>
       )}
       {showScore && <ScoreDialog score={score} groupId={groupId} demo={demo} onClose={() => setShowScore(false)} />}
-      <div aria-live="polite" className="sr-only">{turnTitle}. {st?.phase === 'voting' ? 'נפתחה הצבעה.' : ''} {st?.discussion?.text || ''}</div>
+      <div aria-live="polite" className="sr-only">{turnTitle}. {st?.phase === 'voting' ? 'נפתחה הצבעה.' : ''} {st?.discussion?.text || ''} {course?.surpriseOn && st?.surprise && !st.surprise.done && st.surprise.sessionId === st.sessionId ? `קלף הפתעה: ${st.surprise.text}` : ''} {won ? 'הקבוצה ניצחה! חצי מהנקודות במפה עם כוכב זהב.' : ''}</div>
     </MapShell>
   );
 }
 
 // ---------- small parts ----------
+/** game: the team goal, the original ASK MATT win (depth 0.50) */
+function GoalCard({ g, won }: { g: ReturnType<typeof teamGoal>; won: boolean }) {
+  const left = Math.max(0, g.needed - g.stars);
+  return (
+    <section className="card" aria-labelledby="goal-h" style={{ gap: 6, fontSize: 13, padding: '10px 12px', boxShadow: g.reached ? '0 0 0 2px var(--gold)' : undefined }}>
+      <strong id="goal-h" style={{ color: 'var(--ink)' }}>{g.reached ? 'הקבוצה ניצחה!' : 'המטרה של הקבוצה'}</strong>
+      <span>{g.reached ? 'חצי מהנקודות במפה, ויותר, עם כוכב זהב.' : 'חצי מהנקודות במפה עם כוכב זהב.'}</span>
+      {g.counting ? <>
+        <span aria-hidden="true" style={{ height: 8, borderRadius: 4, background: 'var(--cream)', boxShadow: 'inset 0 0 0 1px var(--divider)', overflow: 'hidden' }}>
+          <span style={{ display: 'block', height: '100%', width: `${g.progress * 100}%`, background: 'var(--gold)' }} /></span>
+        <span>{g.stars} מתוך {g.needed} כוכבים{!g.reached && left ? ` · עוד ${countHe(left, 'כוכב', 'כוכבים', false)}` : ''}</span>
+      </> : <span className="muted small">המטרה נספרת מ־{GOAL.minPois} נקודות עניין במפה. עכשיו יש {g.pois}.</span>}
+      {won && <span role="status" style={{ fontWeight: 700, color: 'var(--ink)' }}>כל הכבוד!</span>}
+    </section>
+  );
+}
+
+/** game: "מה עשינו היום", when group play is paused or closed */
+function RecapCard({ r, showPoints }: { r: Recap; showPoints: boolean }) {
+  const lines: string[] = [];
+  if (r.pois) lines.push(r.pois === 1 ? 'נוספה למפה נקודת עניין אחת.' : `נוספו למפה ${countHe(r.pois, 'נקודת עניין', 'נקודות עניין', true)}.`);
+  if (r.accepted) lines.push(r.accepted === 1 ? 'התקבל קשר סיבתי אחד.' : `התקבלו ${countHe(r.accepted, 'קשר סיבתי', 'קשרים סיבתיים', false)}.`);
+  if (r.fogCleared) lines.push(r.fogCleared === 1 ? 'הערפל התפזר מעל קשר אחד.' : `הערפל התפזר מעל ${countHe(r.fogCleared, 'קשר', 'קשרים', false)}.`);
+  if (r.stars) lines.push(r.stars === 1 ? 'נוסף כוכב זהב אחד.' : `נוספו ${countHe(r.stars, 'כוכב זהב', 'כוכבי זהב', false)}.`);
+  if (r.loops) lines.push(r.loops === 1 ? 'נסגרה לולאה אחת.' : `נסגרו ${countHe(r.loops, 'לולאה', 'לולאות', true)}.`);
+  if (showPoints && r.points) lines.push(`הקבוצה צברה ${r.points} נקודות.`);
+  return (
+    <section className="card" aria-labelledby="recap-h" style={{ gap: 6, fontSize: 14, borderTop: '3px solid var(--gold)' }}>
+      <strong id="recap-h" style={{ color: 'var(--ink)', fontSize: 16 }}>מה עשינו היום</strong>
+      {r.any ? <>
+        <ul style={{ margin: 0, paddingInlineStart: 18, display: 'flex', flexDirection: 'column', gap: 2 }}>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+        <span className="muted small">המפה שלכם התקדמה היום.</span>
+      </> : <span className="muted">היום עוד לא נוסף דבר למפה.</span>}
+    </section>
+  );
+}
+
 /** A soft two-minute timer for a causeway proposal (original game: two minutes of conversation per piece). It never stops anyone. */
 const TIMER_SECONDS = 120;
 function SandTimer({ startAt }: { startAt: number }) {

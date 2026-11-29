@@ -3,6 +3,7 @@ import { decide } from '../src/discussion.ts';
 import { findLoops, starred, loopClosedBy } from '../src/graph.ts';
 import { groupScore, rankOf } from '../src/score.ts';
 import { analyzeMap, quadrantOf } from '../src/report.ts';
+import { sessionRecap, teamGoal, pickSurprise, SURPRISES, countHe } from '../src/game.ts';
 let fail = 0;
 const ok = (name: string, cond: boolean) => { console.log((cond ? 'PASS ' : 'FAIL ') + name); if (!cond) fail++; };
 const T = (yes: number, no: number, undecided: number, voters: number) => ({ yes, no, undecided, personal: 0, external: 0, voters });
@@ -77,5 +78,29 @@ ok('no star when one is fog', !S.has('e'));
   const H = analyzeMap([{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }, { id: 'c', name: 'c' }, { id: 'd', name: 'd' }], [E('1','a','b','+'), E('2','b','c','+'), E('3','d','c','+')]);
   ok('report: no loops -> hint "does c feed back into a?"', H.loops.length === 0 && H.loopHints[0]?.from === 'c' && H.loopHints[0]?.to === 'a');
   ok('report: blind spot = wanted direction with no cause', analyzeMap([{ id: 'a', name: 'a', desiredDirection: 'up' }], []).blindSpots[0] === 'a');
+}
+// game elements
+{
+  const T0 = 1000, NOW = 5000;
+  const P = [{ id: 'a', name: 'a', createdAt: T0 }, { id: 'b', name: 'b', createdAt: T0 }, { id: 'c', name: 'c', createdAt: NOW }, { id: 'd', name: 'd', createdAt: NOW }];
+  const E = [
+    { id: '1', from: 'a', to: 'b', sign: '+' as const, status: 'accepted', createdAt: T0, resultAt: T0 },
+    { id: '2', from: 'c', to: 'b', sign: '+' as const, status: 'accepted', createdAt: NOW, resultAt: NOW },
+    { id: '3', from: 'b', to: 'a', sign: '+' as const, status: 'accepted', createdAt: T0, resultAt: NOW, round: 2 },
+    { id: '4', from: 'd', to: 'a', sign: '-' as const, status: 'fog', createdAt: NOW, resultAt: NOW },
+  ];
+  const r = sessionRecap(P, E, 3000);
+  ok('recap: 2 new POIs, 2 proposed today, 2 accepted today', r.pois === 2 && r.proposed === 2 && r.accepted === 2);
+  ok('recap: 1 FOG cleared (re-vote accepted today)', r.fogCleared === 1);
+  ok('recap: 1 new star (b now has 2 accepted in)', r.stars === 1);
+  ok('recap: 1 new loop (a-b-a closed today)', r.loops === 1);
+  ok('recap: points = score now - score then', r.points > 0 && r.any);
+  ok('recap: nothing new -> any false', !sessionRecap(P, E, 9999).any);
+  ok('goal: under 8 POIs does not count', !teamGoal(4, 2).counting && !teamGoal(4, 2).reached);
+  ok('goal: 10 POIs needs 5 stars', teamGoal(10, 4).needed === 5 && !teamGoal(10, 4).reached && teamGoal(10, 5).reached);
+  ok('goal: 9 POIs needs 5 stars (ceil)', teamGoal(9, 5).reached && !teamGoal(9, 4).reached);
+  ok('surprise: never repeats until the deck is used up', pickSurprise(SURPRISES.slice(1).map((s) => s.key)).key === SURPRISES[0].key);
+  { const k = pickSurprise(SURPRISES.map((x) => x.key)).key; ok('surprise: starts over after all were used', SURPRISES.some((s) => s.key === k)); }
+  ok('countHe: Hebrew number words', countHe(1, 'כוכב', 'כוכבים', false) === 'כוכב אחד' && countHe(2, 'נקודה', 'נקודות', true) === 'שתי נקודות' && countHe(12, 'x', 'קשרים', false) === '12 קשרים');
 }
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
