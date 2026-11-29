@@ -19,7 +19,7 @@ export function Groups() {
   const [error, setError] = useState('');
 
   useEffect(() => onSnapshot(collection(db, coursePath, 'groups'), (s) => {
-    setGroups(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Group, 'id'>) })).filter((g) => !g.isDemo).sort((a, b) => a.number - b.number));
+    setGroups(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Group, 'id'>) })).filter((g) => !g.isDemo && !g.hidden).sort((a, b) => a.number - b.number));
   }), []);
 
   useEffect(() => { if (member?.groupId) nav('/group', { replace: true }); }, [member?.groupId, nav]);

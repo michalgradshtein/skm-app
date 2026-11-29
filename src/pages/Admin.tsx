@@ -135,13 +135,16 @@ export function Admin() {
           <div className="grid3">
             {real.map((g) => (
               <div key={g.id} className="card" style={{ boxShadow: '0 0 0 1px var(--divider)' }}>
-                <h3>{groupTitle(g)}</h3>
+                <div className="row between"><h3>{groupTitle(g)}</h3>{g.hidden && <span className="chip" style={{ fontSize: 12 }}>מוסתרת מהסטודנטים</span>}</div>
                 <p className="muted">{g.memberCount} בקבוצה</p>
                 <ul style={{ margin: 0, paddingInlineStart: 18 }}>
                   {members.filter((m) => m.groupId === g.id && !m.removed).map((m) => <li key={m.id}>{m.name}</li>)}
                 </ul>
                 {g.question && <p className="small muted" dir="auto">שאלת החקר: {g.question}</p>}
-                <button className="link-btn" style={{ alignSelf: 'flex-start', color: 'var(--text-2)', marginTop: 'auto' }} onClick={() => setDeleting(g)}>מחיקת הקבוצה</button>
+                <div className="row" style={{ marginTop: 'auto', gap: 14 }}>
+                  <button className="link-btn" style={{ color: 'var(--text-2)' }} onClick={() => updateDoc(doc(db, coursePath, 'groups', g.id), { hidden: !g.hidden })}>{g.hidden ? 'הצגה לסטודנטים' : 'הסתרה מהסטודנטים'}</button>
+                  <button className="link-btn" style={{ color: 'var(--text-2)' }} onClick={() => setDeleting(g)}>מחיקת הקבוצה</button>
+                </div>
               </div>
             ))}
           </div>

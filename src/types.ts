@@ -30,6 +30,8 @@ export interface Group {
   name: string;
   memberCount: number;
   isDemo?: boolean;
+  /** hidden from the students' groups board (e.g. a test group); its members still use it */
+  hidden?: boolean;
   question: string;
   questionHistory: { text: string; at: Timestamp; byUid: string }[];
   firstRoundDone?: boolean;
