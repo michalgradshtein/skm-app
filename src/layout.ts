@@ -8,7 +8,7 @@ export interface LEdge { id: string; from: string; to: string }
 
 // Box sizes as drawn on the map (font 13px, 9px padding, 28px high).
 const textW = (name: string) => Math.max(40, name.length * 7.4);
-const boxW = (name: string) => textW(name) + 18;
+const boxW = (name: string) => textW(name) + 24; // matches the frame on the map (text + 12px each side)
 const BOX_H = 30;
 const GAP = 36;        // minimum free space between two POIs
 const EDGE_LEN = 200;  // ideal centre-to-centre length of a causeway: room for the arrow and the +/− badge

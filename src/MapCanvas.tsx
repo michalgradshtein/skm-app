@@ -28,10 +28,19 @@ interface Props {
   onDragEnd(id: string, x: number, y: number): void;
 }
 
+// The frame fits the name: measure it in the map's own font, plus 12px of space on each side.
+let measureCtx: CanvasRenderingContext2D | null = null;
+export function boxWidth(name: string) {
+  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return Math.max(60, name.length * 7.4 + 24);
+  measureCtx.font = '600 13px Assistant, Arial, sans-serif';
+  return Math.max(56, Math.ceil(measureCtx.measureText(name).width) + 24);
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const style: any[] = [
   { selector: 'node', style: {
-    shape: 'round-rectangle', 'corner-radius': 14, width: 'label', height: 28, padding: '0 9px',
+    shape: 'round-rectangle', 'corner-radius': 14, width: 'data(w)', height: 30, 'text-max-width': '1000px',
     label: 'data(name)', 'font-family': 'Assistant, Arial, sans-serif', 'font-size': 13, 'font-weight': 600, color: T.ink,
     'text-valign': 'center', 'text-halign': 'center', 'background-color': T.surface, 'border-width': 1, 'border-color': T.text2,
     'text-wrap': 'none', 'transition-property': 'opacity', 'transition-duration': 150,
@@ -84,6 +93,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
       boxSelectionEnabled: false, autounselectify: true,
     });
     cyRef.current = cy;
+    // the web font may arrive after the first drawing: re-measure the frames once it is ready
+    document.fonts?.ready.then(() => { if (!cy.destroyed()) cy.nodes().forEach((n) => { n.data('w', boxWidth(n.data('name'))); }); });
     cy.on('tap', 'node', (e) => props.current.onSelectPoi(e.target.id()));
     cy.on('tap', 'edge', (e) => props.current.onSelectEdge(e.target.id()));
     cy.on('tap', (e) => { if (e.target === cy) props.current.onSelectPoi(null); });
@@ -105,9 +116,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
       cy.nodes().forEach((n) => { if (!ids.has(n.id())) n.remove(); });
       for (const poi of p.pois) {
         const n = cy.getElementById(poi.id);
-        if (n.empty()) cy.add({ group: 'nodes', data: { id: poi.id, name: poi.name, dir: poi.dir || '' }, position: { x: poi.x, y: poi.y } });
+        if (n.empty()) cy.add({ group: 'nodes', data: { id: poi.id, name: poi.name, dir: poi.dir || '', w: boxWidth(poi.name) }, position: { x: poi.x, y: poi.y } });
         else {
-          n.data({ name: poi.name, dir: poi.dir || '' });
+          n.data({ name: poi.name, dir: poi.dir || '', w: boxWidth(poi.name) });
           if (dragging.current !== poi.id) moves.push({ n, to: { x: poi.x, y: poi.y } });
         }
       }

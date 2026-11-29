@@ -7,7 +7,8 @@ import { Dialog, TopBar } from '../ui';
 import type { Group } from '../types';
 
 export function groupTitle(g: Pick<Group, 'number' | 'name'>) {
-  return g.name ? `קבוצה ${g.number} · ${g.name}` : `קבוצה ${g.number}`;
+  // once a group has a name, the name replaces the number (Michal, Nov 29)
+  return g.name?.trim() ? g.name.trim() : `קבוצה ${g.number}`;
 }
 
 /** S2 · לוח הקבוצות */

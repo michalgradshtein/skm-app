@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { collection, deleteDoc, doc, getDocs, onSnapshot, runTransaction, setDoc, Timestamp, updateDoc, increment, writeBatch } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db, INSTRUCTOR_EMAIL } from '../firebase';
 import { coursePath, useSession } from '../session';
 import { Dialog, TopBar } from '../ui';
 import { groupTitle } from './Groups';
@@ -26,7 +26,7 @@ export function Admin() {
     const a = onSnapshot(collection(db, coursePath, 'groups'), (s) =>
       setGroups(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Group, 'id'>) })).sort((x, y) => x.number - y.number)));
     const b = onSnapshot(collection(db, coursePath, 'members'), (s) =>
-      setMembers(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Member, 'id'>) })).sort((x, y) => x.name.localeCompare(y.name, 'he'))));
+      setMembers(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Member, 'id'>) })).filter((m) => (m.email || '').toLowerCase() !== INSTRUCTOR_EMAIL).sort((x, y) => x.name.localeCompare(y.name, 'he'))));
     return () => { a(); b(); };
   }, [!!course]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -151,7 +151,12 @@ export function Admin() {
         </section>
 
         <section className="card">
-          <h2>משתתפים ({members.filter((m) => !m.removed).length})</h2>
+          <div className="row" style={{ gap: 12 }}>
+            <h2>משתתפים ({members.filter((m) => !m.removed).length})</h2>
+            {(() => { const none = members.filter((m) => !m.removed && !m.groupId).length; return none
+              ? <span className="chip" style={{ background: 'var(--minus-tint)', borderColor: 'var(--minus)', color: 'var(--ink)' }}>{none} בלי קבוצה</span>
+              : <span className="chip" style={{ background: 'var(--plus-tint)', borderColor: 'var(--plus)', color: 'var(--ink)' }}>כולם בקבוצות</span>; })()}
+          </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
             <thead><tr style={{ textAlign: 'right' }}><th>שם</th><th>מייל</th><th>קבוצה</th><th><span className="sr-only">פעולות</span></th></tr></thead>
             <tbody>
@@ -160,7 +165,8 @@ export function Admin() {
                 return (
                   <tr key={m.id} style={{ borderTop: '1px solid var(--divider)' }}>
                     <td style={{ padding: '6px 0' }}>{m.name}</td><td dir="ltr" style={{ textAlign: 'right' }}>{m.email}</td>
-                    <td>{g ? g.number : '—'}</td>
+                    <td>{g ? <span className="chip" style={{ background: 'var(--plus-tint)', borderColor: 'var(--plus)', color: 'var(--ink)', fontSize: 13 }}>{groupTitle(g)}</span>
+                      : <span className="chip" style={{ background: 'var(--minus-tint)', borderColor: 'var(--minus)', color: 'var(--ink)', fontSize: 13 }}>בלי קבוצה</span>}</td>
                     <td className="row" style={{ justifyContent: 'flex-end' }}>
                       <button className="btn quiet" onClick={() => setMoving(m)}>העברה</button>
                       <button className="btn quiet" onClick={() => removeMember(m)}>הסרה</button>
@@ -183,7 +189,7 @@ export function Admin() {
         </Dialog>
       )}
       {deleting && (
-        <Dialog title={`למחוק את קבוצה ${deleting.number}?`} onClose={() => setDeleting(null)}>
+        <Dialog title={`למחוק את ${deleting.name?.trim() ? `הקבוצה ״${deleting.name.trim()}״` : `קבוצה ${deleting.number}`}?`} onClose={() => setDeleting(null)}>
           {members.some((m) => m.groupId === deleting.id)
             ? <p>יש בקבוצה {members.filter((m) => m.groupId === deleting.id).length} סטודנטים. הם יחזרו ללוח הקבוצות ויבחרו קבוצה מחדש. המפה של הקבוצה תימחק. אי אפשר לבטל.</p>
             : <p>הקבוצה ריקה. אי אפשר לבטל.</p>}
@@ -196,7 +202,7 @@ export function Admin() {
       {moving && (
         <Dialog title={`העברה של ${moving.name}`} onClose={() => setMoving(null)}>
           <div className="row">
-            {real.map((g) => <button key={g.id} className="btn quiet" disabled={g.id === moving.groupId} onClick={() => moveTo(moving, g.id)}>קבוצה {g.number}</button>)}
+            {real.map((g) => <button key={g.id} className="btn quiet" disabled={g.id === moving.groupId} onClick={() => moveTo(moving, g.id)}>{groupTitle(g)}</button>)}
             <button className="btn quiet" onClick={() => moveTo(moving, null)}>בלי קבוצה</button>
           </div>
         </Dialog>

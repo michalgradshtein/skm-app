@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { collection, deleteDoc, doc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db, INSTRUCTOR_EMAIL } from '../firebase';
 import { coursePath, useSession } from '../session';
 import { usePresence } from '../presence';
 import { Dialog, TopBar } from '../ui';
@@ -19,7 +19,7 @@ function useGroups() {
 function useMembers() {
   const [members, setMembers] = useState<Member[]>([]);
   useEffect(() => onSnapshot(collection(db, coursePath, 'members'), (s) =>
-    setMembers(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Member, 'id'>) })).filter((m) => !m.removed))), []);
+    setMembers(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Member, 'id'>) })).filter((m) => !m.removed && (m.email || '').toLowerCase() !== INSTRUCTOR_EMAIL))), []);
   return members;
 }
 
@@ -132,7 +132,7 @@ export function Zones() {
             <label className="field">חיפוש<input placeholder="שם של סטודנט או סטודנטית" value={q} onChange={(e) => setQ(e.target.value)} /></label>
             {shown.map((m) => (
               <button key={m.id} className="btn quiet" aria-pressed={who?.id === m.id} style={{ justifyContent: 'space-between', ...(who?.id === m.id ? { borderColor: 'var(--action)', borderWidth: 2 } : {}) }} onClick={() => setWho(m)}>
-                <span>{m.name}</span><span className="muted small">{groups.find((g) => g.id === m.groupId)?.number ?? '—'}</span>
+                <span>{m.name}</span>{(() => { const g = groups.find((x) => x.id === m.groupId); return g ? <span className="small" style={{ color: 'var(--plus)', fontWeight: 600 }}>{groupTitle(g)}</span> : <span className="small" style={{ color: 'var(--alert)', fontWeight: 600 }}>בלי קבוצה</span>; })()}
               </button>
             ))}
           </div>
