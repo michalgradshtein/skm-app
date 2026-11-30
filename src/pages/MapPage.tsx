@@ -4,6 +4,7 @@ import {
   arrayUnion, collection, doc, getDoc, increment, onSnapshot, runTransaction, serverTimestamp, updateDoc, writeBatch,
 } from 'firebase/firestore';
 import { db, INSTRUCTOR_NAME } from '../firebase';
+import { sameName } from '../names';
 import { coursePath, useSession } from '../session';
 import { useMyPresence, usePresence } from '../presence';
 import { EMPTY_TALLY, useGroupMap, type Evidence, type MapCauseway, type MapPoi, type PlayState } from '../play';
@@ -173,13 +174,19 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   const firstRoundDone = demo ? !!st?.firstRoundDone : !!group?.firstRoundDone;
   const myOnMapIds = new Set(d.pois.filter((p) => p.ownerUid === uid).map((p) => p.zonePoiId));
   // practice map: a POI counts as placed only if it is on this map (the Individual Zone is never marked)
-  const myReadyPois = demo ? d.myPois.filter((p) => !myOnMapIds.has(p.id)) : d.myPois.filter((p) => !p.mapPoiId);
+  // a POI whose name is already on the map can't be added again (it would be a second, identical point)
+  const nameOnMap = (name: string) => d.pois.find((p) => sameName(p.name, name)) || null;
+  const notPlaced = demo ? d.myPois.filter((p) => !myOnMapIds.has(p.id)) : d.myPois.filter((p) => !p.mapPoiId);
+  const myReadyPois = notPlaced.filter((p) => !nameOnMap(p.name));
+  const mySameAsMap = notPlaced.filter((p) => nameOnMap(p.name));
   const resolveEnd = (r: { kind: 'zone' | 'map'; id: string } | null) => {
     if (!r) return null;
     if (r.kind === 'map') return d.pois.some((p) => p.id === r.id) ? r.id : null;
-    if (demo) return d.pois.find((p) => p.zonePoiId === r.id && p.ownerUid === uid)?.id || null;
     const zp = d.myPois.find((p) => p.id === r.id);
-    return zp?.mapPoiId && d.pois.some((p) => p.id === zp.mapPoiId) ? zp.mapPoiId : null;
+    const placed = demo ? d.pois.find((p) => p.zonePoiId === r.id && p.ownerUid === uid)?.id || null
+      : zp?.mapPoiId && d.pois.some((p) => p.id === zp.mapPoiId) ? zp.mapPoiId : null;
+    // the same name already on the map (placed by someone else) counts as the same point
+    return placed || (zp ? nameOnMap(zp.name)?.id || null : null);
   };
   const drafts = demo ? d.myCauseways : d.myCauseways.filter((c) => !c.mapCausewayId);
   const readyDrafts = drafts.filter((c) => resolveEnd(c.from) && resolveEnd(c.to));
@@ -217,7 +224,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 
   const addPoi = (zid: string) => guard(async () => {
     const zp = d.myPois.find((p) => p.id === zid);
-    if (!zp || !stateRef) return;
+    if (!zp || !stateRef || nameOnMap(zp.name)) return;
     const linked = d.myCauseways.filter((c) => (c.from?.kind === 'zone' && c.from.id === zid) || (c.to?.kind === 'zone' && c.to.id === zid))
       .map((c) => (c.from?.id === zid ? resolveEnd(c.to) : resolveEnd(c.from))).filter(Boolean) as string[];
     const ref = doc(collection(db, gPath, 'pois'));
@@ -234,7 +241,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   });
 
   const addDirectPoi = (name: string, explanation: string) => guard(async () => {
-    if (!stateRef || !name.trim()) return;
+    if (!stateRef || !name.trim() || nameOnMap(name)) return;
     const ref = doc(collection(db, gPath, 'pois'));
     const pos = await placeNewPoi(d.pois.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y, tag: p.tags?.[0] })),
       d.causeways.map((c) => ({ id: c.id, from: c.from, to: c.to })), { id: ref.id, name: name.trim() }, []);
@@ -488,14 +495,20 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     if (panel.kind === 'addPoi' && canAct) return (
       <section className="card" style={{ gap: 8, fontSize: 13 }}>
         {!(demo && isInstructor) && <strong>נקודות העניין שלי ({myReadyPois.length})</strong>}
-        {myReadyPois.length === 0 && !(demo && isInstructor) && <span>כל נקודות העניין שלך כבר במפה. אפשר לכתוב חדשה.</span>}
+        {myReadyPois.length === 0 && mySameAsMap.length === 0 && !(demo && isInstructor) && <span>כל נקודות העניין שלך כבר במפה. אפשר לכתוב חדשה.</span>}
         {myReadyPois.map((p) => (
           <div key={p.id} className="row between" style={{ gap: 6 }}>
             <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{p.name}</span>
             <button className="btn quiet" disabled={busy} onClick={() => addPoi(p.id)}>הוספה למפה</button>
           </div>
         ))}
-        {demo && isInstructor ? <QuickPoi busy={busy} onAdd={addDirectPoi} /> : <Link className="btn quiet" to="/me/poi/new">+ נקודת עניין חדשה</Link>}
+        {mySameAsMap.map((p) => (
+          <div key={p.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{p.name}</span>
+            <span className="muted small">כבר במפה. אפשר לחבר אליה קשרים סיבתיים.</span>
+          </div>
+        ))}
+        {demo && isInstructor ? <QuickPoi busy={busy} onAdd={addDirectPoi} taken={(n) => !!nameOnMap(n)} /> : <Link className="btn quiet" to="/me/poi/new">+ נקודת עניין חדשה</Link>}
         <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setPanel({ kind: 'turn' })}>חזרה</button>
       </section>
     );
@@ -822,14 +835,16 @@ function SandTimer({ startAt }: { startAt: number }) {
   );
 }
 
-function QuickPoi({ busy, onAdd }: { busy: boolean; onAdd: (name: string, explanation: string) => void }) {
+function QuickPoi({ busy, onAdd, taken }: { busy: boolean; onAdd: (name: string, explanation: string) => void; taken: (name: string) => boolean }) {
   const [name, setName] = useState('');
   const [expl, setExpl] = useState('');
+  const dup = !!name.trim() && taken(name);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--divider)', paddingTop: 6 }}>
-      <label className="field" style={{ fontSize: 13 }}>נקודת עניין חדשה<input dir="auto" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label>
+      <label className="field" style={{ fontSize: 13 }}>נקודת עניין חדשה<input dir="auto" value={name} maxLength={40} aria-invalid={dup} aria-describedby="quick-poi-err" onChange={(e) => setName(e.target.value)} /></label>
+      {dup && <span className="error" id="quick-poi-err" role="alert">נקודת עניין בשם הזה כבר במפה.</span>}
       <label className="field" style={{ fontSize: 13 }}>הסבר קצר (לא חובה)<input dir="auto" value={expl} maxLength={200} onChange={(e) => setExpl(e.target.value)} /></label>
-      <button className="btn quiet" disabled={busy || !name.trim()} onClick={() => onAdd(name, expl)}>הוספה למפה</button>
+      <button className="btn quiet" disabled={busy || !name.trim() || dup} onClick={() => onAdd(name, expl)}>הוספה למפה</button>
     </div>
   );
 }

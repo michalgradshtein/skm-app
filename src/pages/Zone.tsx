@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { addDoc, collection, deleteDoc, doc, getDoc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
+import { sameName } from '../names';
 import { Dialog, Sentence, SignBadge, TopBar } from '../ui';
 import { HelpLink } from '../helpCards';
 import { LIMITS, SUGGESTED_TAGS, type Direction, type EndRef, type Sign, type ZoneCauseway, type ZonePoi } from '../types';
@@ -92,6 +93,7 @@ export function MyZone() {
 /** S4 · נקודת עניין */
 export function PoiEdit() {
   const { id } = useParams();
+  const zone = useZone();
   const isNew = !id || id === 'new';
   const { user, isInstructor } = useSession();
   const nav = useNavigate();
@@ -118,6 +120,7 @@ export function PoiEdit() {
     });
   }, [id, user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const sameOnMap = zone.mapPois.some((m) => sameName(m.name, p.name) && m.id !== p.mapPoiId);
   const tags = p.tags || [];
   const allTags = useMemo(() => Array.from(new Set([...SUGGESTED_TAGS, ...tags])), [tags]);
   const toggleTag = (t: string) => setP({ ...p, tags: tags.includes(t) ? tags.filter((x) => x !== t) : [...tags, t] });
@@ -130,6 +133,7 @@ export function PoiEdit() {
     const name = (p.name || '').trim();
     if (!name) errs.name = 'חסר שם קצר.';
     else if (name.length > LIMITS.name) errs.name = 'השם ארוך מדי: מושג אחד, עד 40 תווים.';
+    else if (zone.pois.some((x) => x.id !== id && sameName(x.name, name))) errs.name = 'כבר יש לך נקודת עניין בשם הזה.';
     if ((p.explanation || '').length > LIMITS.sentence) errs.explanation = 'משפט אחד מספיק, עד 140 תווים.';
     setErrors(errs);
     if (Object.keys(errs).length) {
@@ -174,6 +178,7 @@ export function PoiEdit() {
               onChange={(e) => setP({ ...p, name: e.target.value })} />
             <span className="hint" id="poi-name-hint">מושג אחד, שיכול לעלות או לרדת. בלי שיפוט. · עד 40 תווים</span>
             {errors.name && <span className="error" id="poi-name-err">{errors.name}</span>}
+            {!errors.name && sameOnMap && <span className="hint" role="status">נקודת עניין בשם הזה כבר במפה הקבוצתית. אפשר לחבר אליה קשרים סיבתיים מכאן.</span>}
           </label>
           <label className="field">הסבר במשפט
             <textarea id="poi-expl" dir="auto" rows={2} value={p.explanation || ''} aria-invalid={!!errors.explanation} aria-describedby="poi-expl-hint poi-expl-err"
