@@ -11,7 +11,7 @@ import { MapCanvas, type MapCanvasHandle } from '../MapCanvas';
 import { findLoops, loopClosedBy, loopTypeHe, starred as starOf, type GEdge } from '../graph';
 import { decide, OUTCOME_HE, Q, questionAfterResult } from '../discussion';
 import { needsTidy, placeNewPoi, relayout, tidy } from '../layout';
-import { Dialog, Mark, Sentence, sentenceText, SignBadge } from '../ui';
+import { Dialog, Mark, QuestionDialog, Sentence, sentenceText, SignBadge } from '../ui';
 import { HelpCard, HelpLink, type HELP } from '../helpCards';
 import { GROUP_SIZE, type Group, type Sign } from '../types';
 import { groupTitle } from './Groups';
@@ -60,6 +60,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmEndEmpty, setConfirmEndEmpty] = useState(false);
+  const [editQ, setEditQ] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [backOnline, setBackOnline] = useState(false);
   const wasOffline = useRef(false);
@@ -74,7 +75,8 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 
   // ---------- presence ----------
   const onlineIds = useMemo(() => new Set(Object.entries(presence).filter(([, p]) => p.online && p.groupId === groupId && p.view === 'map').map(([id]) => id)), [presence, groupId]);
-  const nameOf = (id: string | null | undefined) => d.members.find((m) => m.id === id)?.name || group?.demoPlayers?.find((p) => p.uid === id)?.name || (id && st?.names?.[id]) || (id === uid ? member?.name || '' : '');
+  const myName = isInstructor ? 'המרצה' : member?.name || user?.displayName || '';
+  const nameOf = (id: string | null | undefined) => d.members.find((m) => m.id === id)?.name || group?.demoPlayers?.find((p) => p.uid === id)?.name || (id && st?.names?.[id]) || (id === uid ? myName : '');
   const order = sessionOk ? st!.order : [];
   const present = order.filter((id) => onlineIds.has(id));
   const isMyTurn = sessionOk && st!.currentUid === uid;
@@ -87,21 +89,26 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 
   // ---------- join today's turn order ----------
   useEffect(() => {
-    if (!stateRef || !course || !playOpen || !uid || isInstructor || !d.stateLoaded) return;
+    if (!stateRef || !course || !playOpen || !uid || (isInstructor && !demo) || !d.stateLoaded) return;
     // practice map: when the instructor invited players, only they take turns (everyone else watches)
-    if (demo && group?.demoPlayers?.length && !group.demoPlayers.some((p) => p.uid === uid)) return;
+    if (demo && !isInstructor && group?.demoPlayers?.length && !group.demoPlayers.some((p) => p.uid === uid)) return;
     runTransaction(db, async (tx) => {
       const snap = await tx.get(stateRef);
       const cur = snap.exists() ? (snap.data() as PlayState) : null;
       const sid = demo ? (cur?.sessionId ?? 0) : course.playSessionId;
-      const myName = member?.name || '';
       if (!cur || cur.sessionId !== sid) {
         const fresh: PlayState = { sessionId: sid, order: [uid], currentUid: uid, phase: 'turn', actionDone: false, lastAction: null, causewayId: null, discussion: null, latestDiscussion: cur?.latestDiscussion || null, relayout: null };
-        tx.set(stateRef, demo ? { ...fresh, firstRoundDone: false, names: { [uid]: myName } } : fresh);
+        tx.set(stateRef, demo ? { ...fresh, firstRoundDone: false, names: { [uid]: myName }, ...(isInstructor ? { host: uid } : {}) } : fresh);
+      } else if (demo && isInstructor) {
+        // the instructor plays first: at the head of the order, and takes the turn if nothing happened yet
+        const order = [uid, ...cur.order.filter((id) => id !== uid)];
+        const fresh = !cur.firstRoundDone && cur.phase === 'turn' && !cur.actionDone && d.pois.length === 0;
+        if (cur.order[0] !== uid || cur.host !== uid || (fresh && cur.currentUid !== uid))
+          tx.update(stateRef, { order, host: uid, [`names.${uid}`]: myName, ...(fresh ? { currentUid: uid } : {}) });
       } else if (demo) {
         // practice map: once the instructor invited players, anyone else drops out of the turn order
         const invited = group?.demoPlayers?.length ? new Set(group.demoPlayers.map((p) => p.uid)) : null;
-        const kept = cur.order.filter((id) => !invited || invited.has(id) || id === cur.currentUid);
+        const kept = cur.order.filter((id) => !invited || invited.has(id) || id === cur.currentUid || id === cur.host);
         const order = kept.includes(uid) ? kept : [...kept, uid];
         if (order.length !== cur.order.length || !cur.names?.[uid]) tx.update(stateRef, { order, [`names.${uid}`]: myName });
       } else if (!cur.order.includes(uid)) {
@@ -218,12 +225,25 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
       d.causeways.map((c) => ({ id: c.id, from: c.from, to: c.to })), { id: ref.id, name: zp.name, tag: zp.tags?.[0] }, linked);
     const b = writeBatch(db);
     b.set(ref, { name: zp.name, explanation: zp.explanation, tags: zp.tags || [], measure: zp.measure || '', desiredDirection: zp.desiredDirection ?? null,
-      ownerUid: uid, ownerName: member?.name || '', zonePoiId: zid, x: pos.x, y: pos.y, createdAt: serverTimestamp() });
+      ownerUid: uid, ownerName: myName, zonePoiId: zid, x: pos.x, y: pos.y, createdAt: serverTimestamp() });
     if (!demo) b.update(doc(db, coursePath, 'zones', uid, 'pois', zid), { mapPoiId: ref.id });
     b.update(stateRef, { actionDone: true, lastAction: { kind: 'poi', id: ref.id } });
     await b.commit();
     setPanel({ kind: 'turn' });
     setNotice(`״${zp.name}״ במפה עכשיו.`);
+  });
+
+  const addDirectPoi = (name: string, explanation: string) => guard(async () => {
+    if (!stateRef || !name.trim()) return;
+    const ref = doc(collection(db, gPath, 'pois'));
+    const pos = await placeNewPoi(d.pois.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y, tag: p.tags?.[0] })),
+      d.causeways.map((c) => ({ id: c.id, from: c.from, to: c.to })), { id: ref.id, name: name.trim() }, []);
+    const b = writeBatch(db);
+    b.set(ref, { name: name.trim(), explanation: explanation.trim(), tags: [], measure: '', desiredDirection: null,
+      ownerUid: uid, ownerName: myName, zonePoiId: null, x: pos.x, y: pos.y, createdAt: serverTimestamp() });
+    b.update(stateRef, { actionDone: true, lastAction: { kind: 'poi', id: ref.id } });
+    await b.commit();
+    setPanel({ kind: 'turn' });
   });
 
   const undoAction = () => guard(async () => {
@@ -242,7 +262,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     if (!stateRef) return;
     const ref = doc(collection(db, gPath, 'causeways'));
     const b = writeBatch(db);
-    b.set(ref, { from: f.from, to: f.to, sign: f.sign, why: f.why, proposerUid: uid, proposerName: member?.name || '', proposerEvidence: f.evidence,
+    b.set(ref, { from: f.from, to: f.to, sign: f.sign, why: f.why, proposerUid: uid, proposerName: myName, proposerEvidence: f.evidence,
       status: 'listening', round: 1, tally: EMPTY_TALLY, hasExternal: false, zoneCausewayId: f.zoneId || null, createdAt: serverTimestamp() });
     if (f.zoneId && !demo) b.update(doc(db, coursePath, 'zones', uid, 'causeways', f.zoneId), { mapCausewayId: ref.id });
     b.update(stateRef, { phase: 'listening', causewayId: ref.id, actionDone: true, lastAction: { kind: 'causeway', id: ref.id }, timerAt: Date.now() });
@@ -467,15 +487,15 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     }
     if (panel.kind === 'addPoi' && canAct) return (
       <section className="card" style={{ gap: 8, fontSize: 13 }}>
-        <strong>נקודות העניין שלי ({myReadyPois.length})</strong>
-        {myReadyPois.length === 0 && <span>כל נקודות העניין שלך כבר במפה. אפשר לכתוב חדשה.</span>}
+        {!(demo && isInstructor) && <strong>נקודות העניין שלי ({myReadyPois.length})</strong>}
+        {myReadyPois.length === 0 && !(demo && isInstructor) && <span>כל נקודות העניין שלך כבר במפה. אפשר לכתוב חדשה.</span>}
         {myReadyPois.map((p) => (
           <div key={p.id} className="row between" style={{ gap: 6 }}>
             <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{p.name}</span>
             <button className="btn quiet" disabled={busy} onClick={() => addPoi(p.id)}>הוספה למפה</button>
           </div>
         ))}
-        <Link className="btn quiet" to="/me/poi/new">+ נקודת עניין חדשה</Link>
+        {demo && isInstructor ? <QuickPoi busy={busy} onAdd={addDirectPoi} /> : <Link className="btn quiet" to="/me/poi/new">+ נקודת עניין חדשה</Link>}
         <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setPanel({ kind: 'turn' })}>חזרה</button>
       </section>
     );
@@ -534,7 +554,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
       {!sessionOk && <span className="small">כשבניית המפה תיפתח, התור יתחיל ממי שנמצא.</span>}
       {isMyTurn && playOpen && st!.phase === 'turn' && !st!.actionDone && <>
         {!firstRoundDone && <span className="small">סבב ראשון: נקודת עניין אחת לכל מי שכאן.</span>}
-        <TurnBtn active={panel.kind === 'addPoi'} onClick={() => setPanel({ kind: 'addPoi' })} disabled={!connected}>+ נקודת עניין · {myReadyPois.length} מוכנות</TurnBtn>
+        <TurnBtn active={panel.kind === 'addPoi'} onClick={() => setPanel({ kind: 'addPoi' })} disabled={!connected}>{demo && isInstructor ? '+ נקודת עניין' : `+ נקודת עניין · ${myReadyPois.length} מוכנות`}</TurnBtn>
         <TurnBtn active={panel.kind === 'addCause' || panel.kind === 'newCause'} onClick={() => setPanel({ kind: 'addCause' })} disabled={!firstRoundDone || !connected || d.pois.length < 2}>{firstRoundDone ? `+ קשר סיבתי · ${readyDrafts.length} מוכן` : '+ קשר סיבתי · אחרי הסבב הראשון'}</TurnBtn>
         <TurnBtn active={panel.kind === 'revote'} onClick={() => setPanel({ kind: 'revote' })} disabled={!firstRoundDone || revotable.length === 0 || !connected}>הצבעה חוזרת · {revotable.length} קשרים</TurnBtn>
         <TurnBtn onClick={() => setConfirmEndEmpty(true)} quiet>סיימתי</TurnBtn>
@@ -676,7 +696,8 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   }
 
   return (
-    <MapShell title={group?.question || ''} status={statusLine} demo={demo} onSkip={() => setView('list')}>
+    <MapShell title={group?.question || ''} status={statusLine} demo={demo} onSkip={() => setView('list')} onEditQuestion={demo && isInstructor && group ? () => setEditQ(true) : undefined}>
+      {editQ && group && <QuestionDialog groupId={group.id} current={group.question || ''} onClose={() => setEditQ(false)} />}
       <main style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <h1 className="sr-only">{demo ? 'מפת תרגול' : `המפה של ${group ? groupTitle(group) : 'הקבוצה'}`}</h1>
         <aside id="panel" style={{ flex: panelOpen ? '0 0 230px' : '0 0 44px', width: panelOpen ? 230 : 44, borderLeft: '1px solid var(--divider)', background: 'var(--surface)', padding: 10, display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto' }}>
@@ -801,7 +822,19 @@ function SandTimer({ startAt }: { startAt: number }) {
   );
 }
 
-function MapShell({ children, title, status, demo, onSkip }: { children: React.ReactNode; title: string; status?: React.ReactNode; demo?: boolean; onSkip?: () => void }) {
+function QuickPoi({ busy, onAdd }: { busy: boolean; onAdd: (name: string, explanation: string) => void }) {
+  const [name, setName] = useState('');
+  const [expl, setExpl] = useState('');
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--divider)', paddingTop: 6 }}>
+      <label className="field" style={{ fontSize: 13 }}>נקודת עניין חדשה<input dir="auto" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label>
+      <label className="field" style={{ fontSize: 13 }}>הסבר קצר (לא חובה)<input dir="auto" value={expl} maxLength={200} onChange={(e) => setExpl(e.target.value)} /></label>
+      <button className="btn quiet" disabled={busy || !name.trim()} onClick={() => onAdd(name, expl)}>הוספה למפה</button>
+    </div>
+  );
+}
+
+function MapShell({ children, title, status, demo, onSkip, onEditQuestion }: { children: React.ReactNode; title: string; status?: React.ReactNode; demo?: boolean; onSkip?: () => void; onEditQuestion?: () => void }) {
   const { isInstructor, workOpen, course } = useSession();
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -816,6 +849,7 @@ function MapShell({ children, title, status, demo, onSkip }: { children: React.R
         <span style={{ flex: 1, minWidth: 0, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {title && <><strong style={{ color: 'var(--text-2)' }}>שאלת החקר:</strong> {title}</>}
         </span>
+        {onEditQuestion && <button className="btn quiet" style={{ minHeight: 32, padding: '0 10px', fontSize: 13 }} onClick={onEditQuestion}>{title ? 'עריכת השאלה' : 'כתיבת שאלת החקר'}</button>}
         {status}
       </header>
       {demo && <div style={{ background: 'var(--sand)', padding: '6px 16px', fontWeight: 700, color: 'var(--ink)', fontSize: 14 }}>מפת תרגול · כאן מתאמנים. שום דבר לא נשמר בקבוצה.</div>}

@@ -4,7 +4,7 @@ import { collection, deleteDoc, doc, getDocs, onSnapshot, serverTimestamp, setDo
 import { db, INSTRUCTOR_EMAIL } from '../firebase';
 import { coursePath, useSession } from '../session';
 import { usePresence } from '../presence';
-import { Dialog, TopBar } from '../ui';
+import { Dialog, QuestionDialog, TopBar } from '../ui';
 import { groupTitle } from './Groups';
 import { MapPage } from './MapPage';
 import { ReportPage } from './Report';
@@ -51,6 +51,7 @@ export function Live() {
   const online = new Set(Object.entries(presence).filter(([, p]) => p.online && p.view === 'map').map(([id]) => id));
   const [confirmReset, setConfirmReset] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [editQ, setEditQ] = useState(false);
   const demoGroup = allGroups.find((g) => g.isDemo && g.id === course?.demoGroupId) || null;
   const players = demoGroup?.demoPlayers || [];
   const ensureDemo = async () => {
@@ -94,7 +95,12 @@ export function Live() {
               {course?.demoGroupId && <button className="btn quiet" onClick={() => setConfirmReset(true)}>איפוס מפת התרגול</button>}
             </div>
           </div>
-          <p className="muted">מי שמוזמנים רואים קישור למפת התרגול, ורק הם משחקים בה. הקבוצות שלהם לא משתנות, וגם האזור האישי שלהם. בלי הזמנות, כל מי שנכנס למפת התרגול משחק.</p>
+          <p className="muted">המרצה משחקת ראשונה, ואחריה מי שהוזמנו. מי שמוזמנים רואים קישור למפת התרגול. הקבוצות שלהם לא משתנות, וגם האזור האישי שלהם. בלי הזמנות, כל מי שנכנס למפת התרגול משחק.</p>
+          <div className="row" style={{ gap: 8 }}>
+            <strong>שאלת החקר:</strong>
+            {demoGroup?.question ? <span dir="auto">{demoGroup.question}</span> : <span className="muted">עוד אין.</span>}
+            <button className="btn quiet" onClick={async () => { await ensureDemo(); setEditQ(true); }}>{demoGroup?.question ? 'עריכה' : 'כתיבת שאלת החקר'}</button>
+          </div>
           <div className="row" style={{ gap: 8 }}>
             <strong>מוזמנים ({players.length}):</strong>
             {players.length ? players.map((p) => (
@@ -110,6 +116,7 @@ export function Live() {
         <div className="grid3">{groups.map((g) => <GroupCard key={g.id} g={g} members={members} online={online} />)}</div>
         <p className="muted">כאן רק צופים. כדי לכוון קבוצה, נכנסים לחדר שלה בזום.</p>
       </main>
+      {editQ && demoGroup && <QuestionDialog groupId={demoGroup.id} current={demoGroup.question || ''} onClose={() => setEditQ(false)} />}
       {picking && <PickPlayers members={members} groups={groups} chosen={players} onClose={() => setPicking(false)} onSave={async (list) => { await savePlayers(list); setPicking(false); }} />}
       {confirmReset && (
         <Dialog title="לאפס?" onClose={() => setConfirmReset(false)}>

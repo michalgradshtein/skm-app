@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Link } from 'react-router-dom';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { coursePath, useSession } from './session';
 import type { Sign } from './types';
@@ -105,4 +105,20 @@ export function Dialog({ title, children, onClose, labelId = 'dlg-title' }: { ti
 
 export function Loading() {
   return <div className="center-screen"><span className="muted" role="status">טוען…</span></div>;
+}
+
+/** The practice map's research question: the instructor writes or changes it. */
+export function QuestionDialog({ groupId, current, onClose }: { groupId: string; current: string; onClose: () => void }) {
+  const [q, setQ] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try { await updateDoc(doc(db, coursePath, 'groups', groupId), { question: q.trim(), questionUpdatedAt: serverTimestamp() }); onClose(); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog title="שאלת החקר של מפת התרגול" onClose={onClose} labelId="demo-q-h">
+      <label className="field">שאלת החקר<textarea dir="auto" rows={3} maxLength={200} value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      <div className="row"><button className="btn" disabled={busy} onClick={save}>שמירה</button><button className="btn quiet" onClick={onClose}>ביטול</button></div>
+    </Dialog>
+  );
 }

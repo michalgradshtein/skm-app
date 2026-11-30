@@ -26,6 +26,8 @@ export interface PlayState {
   firstRoundDone?: boolean;
   /** practice map only: players' names (students can't read members of other groups) */
   names?: Record<string, string>;
+  /** practice map only: the instructor, who plays first and stays in the turn order */
+  host?: string;
   sessionId: number; order: string[]; currentUid: string | null; phase: Phase; actionDone: boolean;
   lastAction: { kind: 'poi' | 'causeway' | 'revote'; id: string } | null; causewayId: string | null;
   discussion: { key: string; text: string; then?: 'listen' } | null;

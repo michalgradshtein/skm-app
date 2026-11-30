@@ -76,10 +76,11 @@ service cloud.firestore {
           // Secret ballot: only the voter reads or writes it. Not even the instructor.
           match /votes/{uid} {
             allow read: if signedIn() && request.auth.uid == uid;
-            allow create, update: if canPlay(g) && request.auth.uid == uid
+            // (the instructor plays on the practice map too)
+            allow create, update: if (canPlay(g) || (isInstructor() && isDemo(g))) && request.auth.uid == uid
               && get(/databases/$(database)/documents/courses/$(c)/groups/$(g)/causeways/$(k)).data.status == 'voting';
             // the proposer deletes the round's ballots when the result is computed
-            allow delete: if canPlay(g) && (request.auth.uid == uid
+            allow delete: if (canPlay(g) || (isInstructor() && isDemo(g))) && (request.auth.uid == uid
               || get(/databases/$(database)/documents/courses/$(c)/groups/$(g)/causeways/$(k)).data.proposerUid == request.auth.uid);
           }
         }
