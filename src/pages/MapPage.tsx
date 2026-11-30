@@ -74,7 +74,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 
   // ---------- presence ----------
   const onlineIds = useMemo(() => new Set(Object.entries(presence).filter(([, p]) => p.online && p.groupId === groupId && p.view === 'map').map(([id]) => id)), [presence, groupId]);
-  const nameOf = (id: string | null | undefined) => d.members.find((m) => m.id === id)?.name || group?.demoPlayers?.find((p) => p.uid === id)?.name || (id === uid ? member?.name || '' : '');
+  const nameOf = (id: string | null | undefined) => d.members.find((m) => m.id === id)?.name || group?.demoPlayers?.find((p) => p.uid === id)?.name || (id && st?.names?.[id]) || (id === uid ? member?.name || '' : '');
   const order = sessionOk ? st!.order : [];
   const present = order.filter((id) => onlineIds.has(id));
   const isMyTurn = sessionOk && st!.currentUid === uid;
@@ -94,9 +94,16 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
       const snap = await tx.get(stateRef);
       const cur = snap.exists() ? (snap.data() as PlayState) : null;
       const sid = demo ? (cur?.sessionId ?? 0) : course.playSessionId;
+      const myName = member?.name || '';
       if (!cur || cur.sessionId !== sid) {
         const fresh: PlayState = { sessionId: sid, order: [uid], currentUid: uid, phase: 'turn', actionDone: false, lastAction: null, causewayId: null, discussion: null, latestDiscussion: cur?.latestDiscussion || null, relayout: null };
-        tx.set(stateRef, fresh);
+        tx.set(stateRef, demo ? { ...fresh, firstRoundDone: false, names: { [uid]: myName } } : fresh);
+      } else if (demo) {
+        // practice map: once the instructor invited players, anyone else drops out of the turn order
+        const invited = group?.demoPlayers?.length ? new Set(group.demoPlayers.map((p) => p.uid)) : null;
+        const kept = cur.order.filter((id) => !invited || invited.has(id) || id === cur.currentUid);
+        const order = kept.includes(uid) ? kept : [...kept, uid];
+        if (order.length !== cur.order.length || !cur.names?.[uid]) tx.update(stateRef, { order, [`names.${uid}`]: myName });
       } else if (!cur.order.includes(uid)) {
         tx.update(stateRef, { order: [...cur.order, uid] });
       }
@@ -156,7 +163,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 
   const inFocus = sessionOk && (st!.phase === 'listening' || st!.phase === 'voting') && proposal;
   const isProposer = !!proposal && proposal.proposerUid === uid;
-  const firstRoundDone = demo ? true : !!group?.firstRoundDone;
+  const firstRoundDone = demo ? !!st?.firstRoundDone : !!group?.firstRoundDone;
   const myOnMapIds = new Set(d.pois.filter((p) => p.ownerUid === uid).map((p) => p.zonePoiId));
   // practice map: a POI counts as placed only if it is on this map (the Individual Zone is never marked)
   const myReadyPois = demo ? d.myPois.filter((p) => !myOnMapIds.has(p.id)) : d.myPois.filter((p) => !p.mapPoiId);
@@ -277,7 +284,8 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
       const q = questionAfterResult(outcome, final, closed?.type || null);
       const b = writeBatch(db);
       // secret ballot: delete every ballot of this round, only counts remain
-      for (const m of d.members) b.delete(doc(db, gPath, 'causeways', proposal.id, 'votes', m.id));
+      // (the practice map has no member list, so the turn order counts too)
+      for (const id of new Set([...d.members.map((m) => m.id), ...(st?.order || [])])) b.delete(doc(db, gPath, 'causeways', proposal.id, 'votes', id));
       b.update(doc(db, gPath, 'causeways', proposal.id), {
         status: outcome, lastResult: { outcome, yes: final.yes, no: final.no, undecided: final.undecided, personal: final.personal, external: final.external, at: Date.now() },
         hasExternal: proposal.hasExternal || (outcome !== 'parked' && external),
@@ -355,6 +363,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
       } catch { /* the turn still passes */ }
     }
     if (wrapped && !firstRoundDone && !demo && group) b.update(doc(db, coursePath, 'groups', group.id), { firstRoundDone: true });
+    if (wrapped && !firstRoundDone && demo) b.update(stateRef, { firstRoundDone: true });
     if (wrapped && course?.surpriseOn && st.surprise?.sessionId !== st.sessionId) {
       const card = pickSurprise(st.surprisesUsed || []);
       b.update(stateRef, { surprise: { ...card, sessionId: st.sessionId, done: false }, surprisesUsed: arrayUnion(card.key) });

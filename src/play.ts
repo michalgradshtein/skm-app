@@ -22,6 +22,10 @@ export interface MapCauseway {
   hasExternal: boolean; zoneCausewayId?: string | null; previousStatus?: string;
 }
 export interface PlayState {
+  /** practice map only: the first round (one POI each) is done; real groups keep this on the group */
+  firstRoundDone?: boolean;
+  /** practice map only: players' names (students can't read members of other groups) */
+  names?: Record<string, string>;
   sessionId: number; order: string[]; currentUid: string | null; phase: Phase; actionDone: boolean;
   lastAction: { kind: 'poi' | 'causeway' | 'revote'; id: string } | null; causewayId: string | null;
   discussion: { key: string; text: string; then?: 'listen' } | null;
