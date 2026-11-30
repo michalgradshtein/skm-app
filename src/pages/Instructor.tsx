@@ -95,7 +95,7 @@ export function Live() {
               {course?.demoGroupId && <button className="btn quiet" onClick={() => setConfirmReset(true)}>איפוס מפת התרגול</button>}
             </div>
           </div>
-          <p className="muted">המרצה משחקת ראשונה, ואחריה מי שהוזמנו. מי שמוזמנים רואים קישור למפת התרגול. הקבוצות שלהם לא משתנות, וגם האזור האישי שלהם. בלי הזמנות, כל מי שנכנס למפת התרגול משחק.</p>
+          <p className="muted">מיכל גרדשטיין משחקת ראשונה, ואחריה מי שהוזמנו. מי שמוזמנים רואים קישור למפת התרגול. הקבוצות שלהם לא משתנות, וגם האזור האישי שלהם. בלי הזמנות, כל מי שנכנס למפת התרגול משחק.</p>
           <div className="row" style={{ gap: 8 }}>
             <strong>שאלת החקר:</strong>
             {demoGroup?.question ? <span dir="auto">{demoGroup.question}</span> : <span className="muted">עוד אין.</span>}

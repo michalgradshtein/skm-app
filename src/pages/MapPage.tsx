@@ -3,7 +3,7 @@ import { NavLink, Link, useSearchParams } from 'react-router-dom';
 import {
   arrayUnion, collection, doc, getDoc, increment, onSnapshot, runTransaction, serverTimestamp, updateDoc, writeBatch,
 } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db, INSTRUCTOR_NAME } from '../firebase';
 import { coursePath, useSession } from '../session';
 import { useMyPresence, usePresence } from '../presence';
 import { EMPTY_TALLY, useGroupMap, type Evidence, type MapCauseway, type MapPoi, type PlayState } from '../play';
@@ -75,7 +75,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 
   // ---------- presence ----------
   const onlineIds = useMemo(() => new Set(Object.entries(presence).filter(([, p]) => p.online && p.groupId === groupId && p.view === 'map').map(([id]) => id)), [presence, groupId]);
-  const myName = isInstructor ? 'המרצה' : member?.name || user?.displayName || '';
+  const myName = isInstructor ? INSTRUCTOR_NAME : member?.name || user?.displayName || '';
   const nameOf = (id: string | null | undefined) => d.members.find((m) => m.id === id)?.name || group?.demoPlayers?.find((p) => p.uid === id)?.name || (id && st?.names?.[id]) || (id === uid ? myName : '');
   const order = sessionOk ? st!.order : [];
   const present = order.filter((id) => onlineIds.has(id));

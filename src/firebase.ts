@@ -17,6 +17,8 @@ const firebaseConfig = {
 
 export const COURSE_ID: string = import.meta.env.VITE_COURSE_ID || 'ono-2026-ai-comm';
 export const INSTRUCTOR_EMAIL: string = (import.meta.env.VITE_INSTRUCTOR_EMAIL || '').toLowerCase();
+/** How students see the instructor where she plays (the practice map). */
+export const INSTRUCTOR_NAME = 'מיכל גרדשטיין';
 
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
