@@ -1,6 +1,8 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Link } from 'react-router-dom';
-import { useSession } from './session';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from './firebase';
+import { coursePath, useSession } from './session';
 import type { Sign } from './types';
 
 export function Mark({ size = 24 }: { size?: number }) {
@@ -19,8 +21,20 @@ export function initials(name: string) {
   return parts.length > 1 ? `${parts[0][0]}״${parts[parts.length - 1][0]}` : (parts[0] || '?').slice(0, 2);
 }
 
+/** Am I invited to the practice map? (the instructor's list on the practice map's card) */
+export function useDemoInvite(): boolean {
+  const { course, user, isInstructor } = useSession();
+  const [invited, setInvited] = useState(false);
+  useEffect(() => {
+    if (!course?.demoGroupId || !user || isInstructor) { setInvited(false); return; }
+    return onSnapshot(doc(db, coursePath, 'groups', course.demoGroupId), (x) => setInvited(!!(x.data()?.demoPlayers as { uid: string }[] | undefined)?.some((p) => p.uid === user.uid)), () => setInvited(false));
+  }, [course?.demoGroupId, user?.uid, isInstructor]);
+  return invited;
+}
+
 export function TopBar({ minimal = false }: { minimal?: boolean }) {
   const { member, user, logOut, isInstructor, group, workOpen, course } = useSession();
+  const invited = useDemoInvite();
   return (
     <header className="topbar">
       <Link to="/" className="brand"><Mark />מיפוי ידע אסטרטגי</Link>
@@ -32,6 +46,7 @@ export function TopBar({ minimal = false }: { minimal?: boolean }) {
           {group && workOpen && <NavLink to="/me">האזור האישי</NavLink>}
           {group && <NavLink to="/map">המפה</NavLink>}
           {group && (course?.reportOn ? <NavLink to="/report">הדוח</NavLink> : <span aria-disabled="true">הדוח</span>)}
+          {invited && <NavLink to="/demo">מפת תרגול</NavLink>}
           {isInstructor && <NavLink to="/admin">ניהול</NavLink>}
         </nav>
       )}

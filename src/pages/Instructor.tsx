@@ -44,13 +44,16 @@ function GroupCard({ g, members, online }: { g: Group; members: Member[]; online
 /** I3 · תצוגה חיה */
 export function Live() {
   const { course } = useSession();
-  const groups = useGroups().filter((g) => !g.isDemo);
+  const allGroups = useGroups();
+  const groups = allGroups.filter((g) => !g.isDemo);
   const members = useMembers();
   const presence = usePresence();
   const online = new Set(Object.entries(presence).filter(([, p]) => p.online && p.view === 'map').map(([id]) => id));
   const [confirmReset, setConfirmReset] = useState(false);
-
-  const openDemo = async () => {
+  const [picking, setPicking] = useState(false);
+  const demoGroup = allGroups.find((g) => g.isDemo && g.id === course?.demoGroupId) || null;
+  const players = demoGroup?.demoPlayers || [];
+  const ensureDemo = async () => {
     let id = course?.demoGroupId;
     if (!id) {
       const ref = doc(collection(db, coursePath, 'groups'));
@@ -58,8 +61,14 @@ export function Live() {
       id = ref.id;
       await updateDoc(doc(db, coursePath), { demoGroupId: id });
     }
-    window.open('/demo', '_blank');
+    return id;
   };
+  const savePlayers = async (list: { uid: string; name: string }[]) => {
+    const id = await ensureDemo();
+    await updateDoc(doc(db, coursePath, 'groups', id), { demoPlayers: list });
+  };
+
+  const openDemo = async () => { await ensureDemo(); window.open('/demo', '_blank'); };
   const resetDemo = async () => {
     const id = course?.demoGroupId; if (!id) return;
     for (const sub of ['pois', 'causeways', 'play']) {
@@ -77,13 +86,31 @@ export function Live() {
           <h1>תצוגה חיה</h1>
           <div className="row"><Link className="btn quiet" to="/admin">ניהול הקורס</Link><Link className="btn quiet" to="/admin/zones">האזורים האישיים</Link></div>
         </div>
-        <div className="row">
-          <button className="btn secondary" onClick={openDemo}>פתיחת מפת תרגול</button>
-          {course?.demoGroupId && <button className="btn quiet" onClick={() => setConfirmReset(true)}>איפוס מפת התרגול</button>}
-        </div>
+        <section className="card" aria-labelledby="demo-h">
+          <div className="row between">
+            <h2 id="demo-h" style={{ margin: 0 }}>מפת תרגול</h2>
+            <div className="row">
+              <button className="btn secondary" onClick={openDemo}>פתיחת מפת תרגול</button>
+              {course?.demoGroupId && <button className="btn quiet" onClick={() => setConfirmReset(true)}>איפוס מפת התרגול</button>}
+            </div>
+          </div>
+          <p className="muted">מי שמוזמנים רואים קישור למפת התרגול, ורק הם משחקים בה. הקבוצות שלהם לא משתנות, וגם האזור האישי שלהם. בלי הזמנות, כל מי שנכנס למפת התרגול משחק.</p>
+          <div className="row" style={{ gap: 8 }}>
+            <strong>מוזמנים ({players.length}):</strong>
+            {players.length ? players.map((p) => (
+              <span key={p.uid} className="chip" style={{ cursor: 'default', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <bdi>{p.name}</bdi>
+                <button className="link-btn" aria-label={`הסרה של ${p.name} ממפת התרגול`} onClick={() => savePlayers(players.filter((x) => x.uid !== p.uid))}>×</button>
+              </span>
+            )) : <span className="muted">עוד אין.</span>}
+          </div>
+          <div className="row"><button className="btn" onClick={() => setPicking(true)}>הוספת משתתפים</button>
+            {players.length > 0 && <button className="btn quiet" onClick={() => savePlayers([])}>הסרת כולם</button>}</div>
+        </section>
         <div className="grid3">{groups.map((g) => <GroupCard key={g.id} g={g} members={members} online={online} />)}</div>
         <p className="muted">כאן רק צופים. כדי לכוון קבוצה, נכנסים לחדר שלה בזום.</p>
       </main>
+      {picking && <PickPlayers members={members} groups={groups} chosen={players} onClose={() => setPicking(false)} onSave={async (list) => { await savePlayers(list); setPicking(false); }} />}
       {confirmReset && (
         <Dialog title="לאפס?" onClose={() => setConfirmReset(false)}>
           <p>כל מה שבמפת התרגול יימחק.</p>
@@ -91,6 +118,34 @@ export function Live() {
         </Dialog>
       )}
     </>
+  );
+}
+
+/** Choose students for the practice map. Their own groups don't change. */
+function PickPlayers({ members, groups, chosen, onClose, onSave }: { members: Member[]; groups: Group[]; chosen: { uid: string; name: string }[]; onClose: () => void; onSave: (list: { uid: string; name: string }[]) => void }) {
+  const [sel, setSel] = useState<Set<string>>(new Set(chosen.map((p) => p.uid)));
+  const [q, setQ] = useState('');
+  const groupOf = (gid?: string | null) => { const g = groups.find((x) => x.id === gid); return g ? groupTitle(g) : 'בלי קבוצה'; };
+  const list = members.filter((m) => !q.trim() || (m.name || '').includes(q.trim()) || groupOf(m.groupId).includes(q.trim()))
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he'));
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  return (
+    <Dialog title="הוספת משתתפים למפת התרגול" onClose={onClose} labelId="pick-h">
+      <p className="muted">הקבוצות שלהם לא משתנות.</p>
+      <label className="field">חיפוש לפי שם או קבוצה<input value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      <div style={{ maxHeight: 320, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 2, border: '1px solid var(--divider)', borderRadius: 8, padding: 6 }}>
+        {list.map((m) => (
+          <label key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 40, padding: '0 6px', cursor: 'pointer' }}>
+            <input type="checkbox" checked={sel.has(m.id)} onChange={() => toggle(m.id)} style={{ width: 20, height: 20 }} />
+            <span style={{ flex: 1 }}><bdi>{m.name}</bdi></span>
+            <span className="muted small">{groupOf(m.groupId)}</span>
+          </label>
+        ))}
+        {!list.length && <p className="muted" style={{ padding: 8 }}>לא נמצאו משתתפים.</p>}
+      </div>
+      <div className="row"><button className="btn" onClick={() => onSave(members.filter((m) => sel.has(m.id)).map((m) => ({ uid: m.id, name: m.name || '' })))}>שמירה · {sel.size} נבחרו</button>
+        <button className="btn quiet" onClick={onClose}>ביטול</button></div>
+    </Dialog>
   );
 }
 

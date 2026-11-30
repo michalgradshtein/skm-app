@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { arrayUnion, collection, doc, onSnapshot, query, serverTimestamp, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
-import { Dialog, initials, TopBar } from '../ui';
+import { Dialog, initials, TopBar, useDemoInvite } from '../ui';
 import { groupTitle } from './Groups';
 import { useMyPresence, usePresence } from '../presence';
 import { GROUP_SIZE, type Member, type ZonePoi } from '../types';
@@ -12,6 +12,7 @@ import { ScoreDialog, useGroupScore } from '../ScoreParts';
 /** S3 · דף הקבוצה */
 export function GroupHome() {
   const { group, user, course, workOpen } = useSession();
+  const invited = useDemoInvite();
   const [members, setMembers] = useState<Member[]>([]);
   const [pois, setPois] = useState<ZonePoi[]>([]);
   const [editName, setEditName] = useState(false);
@@ -97,6 +98,14 @@ export function GroupHome() {
             </span>
           ))}
         </div>
+
+        {invited && (
+          <section className="card primary" aria-labelledby="demo-inv-h">
+            <h2 id="demo-inv-h" style={{ margin: 0 }}>הוזמנת למפת התרגול</h2>
+            <p>מפה קטנה לתרגול המשחק. מה שקורה בה לא משנה את המפה של הקבוצה, וגם לא את האזור האישי.</p>
+            <div className="row"><Link className="btn" to="/demo">כניסה למפת התרגול</Link></div>
+          </section>
+        )}
 
         <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <h2>מה פתוח עכשיו</h2>

@@ -74,7 +74,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
 
   // ---------- presence ----------
   const onlineIds = useMemo(() => new Set(Object.entries(presence).filter(([, p]) => p.online && p.groupId === groupId && p.view === 'map').map(([id]) => id)), [presence, groupId]);
-  const nameOf = (id: string | null | undefined) => d.members.find((m) => m.id === id)?.name || (id === uid ? member?.name || '' : '');
+  const nameOf = (id: string | null | undefined) => d.members.find((m) => m.id === id)?.name || group?.demoPlayers?.find((p) => p.uid === id)?.name || (id === uid ? member?.name || '' : '');
   const order = sessionOk ? st!.order : [];
   const present = order.filter((id) => onlineIds.has(id));
   const isMyTurn = sessionOk && st!.currentUid === uid;
@@ -88,6 +88,8 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   // ---------- join today's turn order ----------
   useEffect(() => {
     if (!stateRef || !course || !playOpen || !uid || isInstructor || !d.stateLoaded) return;
+    // practice map: when the instructor invited players, only they take turns (everyone else watches)
+    if (demo && group?.demoPlayers?.length && !group.demoPlayers.some((p) => p.uid === uid)) return;
     runTransaction(db, async (tx) => {
       const snap = await tx.get(stateRef);
       const cur = snap.exists() ? (snap.data() as PlayState) : null;
@@ -99,7 +101,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
         tx.update(stateRef, { order: [...cur.order, uid] });
       }
     }).catch(() => {});
-  }, [stateRef?.path, course?.playSessionId, playOpen, uid, d.stateLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stateRef?.path, course?.playSessionId, playOpen, uid, d.stateLoaded, group?.demoPlayers?.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- derived map ----------
   const gnodes = d.pois.map((p) => ({ id: p.id, name: p.name }));
@@ -155,15 +157,17 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   const inFocus = sessionOk && (st!.phase === 'listening' || st!.phase === 'voting') && proposal;
   const isProposer = !!proposal && proposal.proposerUid === uid;
   const firstRoundDone = demo ? true : !!group?.firstRoundDone;
-  const myReadyPois = d.myPois.filter((p) => !p.mapPoiId);
   const myOnMapIds = new Set(d.pois.filter((p) => p.ownerUid === uid).map((p) => p.zonePoiId));
+  // practice map: a POI counts as placed only if it is on this map (the Individual Zone is never marked)
+  const myReadyPois = demo ? d.myPois.filter((p) => !myOnMapIds.has(p.id)) : d.myPois.filter((p) => !p.mapPoiId);
   const resolveEnd = (r: { kind: 'zone' | 'map'; id: string } | null) => {
     if (!r) return null;
     if (r.kind === 'map') return d.pois.some((p) => p.id === r.id) ? r.id : null;
+    if (demo) return d.pois.find((p) => p.zonePoiId === r.id && p.ownerUid === uid)?.id || null;
     const zp = d.myPois.find((p) => p.id === r.id);
     return zp?.mapPoiId && d.pois.some((p) => p.id === zp.mapPoiId) ? zp.mapPoiId : null;
   };
-  const drafts = d.myCauseways.filter((c) => !c.mapCausewayId);
+  const drafts = demo ? d.myCauseways : d.myCauseways.filter((c) => !c.mapCausewayId);
   const readyDrafts = drafts.filter((c) => resolveEnd(c.from) && resolveEnd(c.to));
   const revotable = d.causeways.filter((c) => c.status === 'parked' || c.status === 'fog');
   const canAct = isMyTurn && st!.phase === 'turn' && !st!.actionDone && connected && playOpen;
@@ -208,7 +212,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     const b = writeBatch(db);
     b.set(ref, { name: zp.name, explanation: zp.explanation, tags: zp.tags || [], measure: zp.measure || '', desiredDirection: zp.desiredDirection ?? null,
       ownerUid: uid, ownerName: member?.name || '', zonePoiId: zid, x: pos.x, y: pos.y, createdAt: serverTimestamp() });
-    b.update(doc(db, coursePath, 'zones', uid, 'pois', zid), { mapPoiId: ref.id });
+    if (!demo) b.update(doc(db, coursePath, 'zones', uid, 'pois', zid), { mapPoiId: ref.id });
     b.update(stateRef, { actionDone: true, lastAction: { kind: 'poi', id: ref.id } });
     await b.commit();
     setPanel({ kind: 'turn' });
@@ -220,7 +224,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     const b = writeBatch(db);
     if (st.lastAction.kind === 'poi') {
       const mp = d.pois.find((p) => p.id === st.lastAction!.id);
-      if (mp) { b.delete(doc(db, gPath, 'pois', mp.id)); b.update(doc(db, coursePath, 'zones', uid, 'pois', mp.zonePoiId), { mapPoiId: null }); }
+      if (mp) { b.delete(doc(db, gPath, 'pois', mp.id)); if (!demo) b.update(doc(db, coursePath, 'zones', uid, 'pois', mp.zonePoiId), { mapPoiId: null }); }
     }
     b.update(stateRef, { actionDone: false, lastAction: null });
     await b.commit();
@@ -233,7 +237,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     const b = writeBatch(db);
     b.set(ref, { from: f.from, to: f.to, sign: f.sign, why: f.why, proposerUid: uid, proposerName: member?.name || '', proposerEvidence: f.evidence,
       status: 'listening', round: 1, tally: EMPTY_TALLY, hasExternal: false, zoneCausewayId: f.zoneId || null, createdAt: serverTimestamp() });
-    if (f.zoneId) b.update(doc(db, coursePath, 'zones', uid, 'causeways', f.zoneId), { mapCausewayId: ref.id });
+    if (f.zoneId && !demo) b.update(doc(db, coursePath, 'zones', uid, 'causeways', f.zoneId), { mapCausewayId: ref.id });
     b.update(stateRef, { phase: 'listening', causewayId: ref.id, actionDone: true, lastAction: { kind: 'causeway', id: ref.id }, timerAt: Date.now() });
     await b.commit();
     setPanel({ kind: 'turn' });

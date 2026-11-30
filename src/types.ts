@@ -55,6 +55,8 @@ export interface Member {
 
 export interface Group {
   id: string;
+  /** practice map only: the students the instructor invited (their own groups don't change) */
+  demoPlayers?: { uid: string; name: string }[];
   number: number;
   name: string;
   memberCount: number;
