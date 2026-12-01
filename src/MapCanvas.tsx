@@ -25,6 +25,8 @@ interface Props {
   faded?: boolean;
   /** POIs to ring in teal (the report's leverage points) */
   marked?: Set<string>;
+  /** POIs with a new name waiting for the group's vote */
+  pending?: Set<string>;
   /** elements to keep in full colour while everything else fades (the report's FOG view) */
   focus?: { nodes: string[]; edges: string[] } | null;
   onSelectPoi(id: string | null): void;
@@ -85,6 +87,7 @@ const style: any[] = [
     color: '#FFFFFF', 'text-background-color': T.action, 'text-border-color': T.action, 'font-size': 14,
   } },
   { selector: 'node.marked', style: { 'border-width': 3.5, 'border-color': T.action } },
+  { selector: 'node.pending', style: { 'border-width': 3, 'border-style': 'dashed', 'border-color': '#57427F', 'background-color': '#F5F0FA' } },
   { selector: 'edge.focused', style: { width: 5, 'z-index': 99 } },
   { selector: '.inloop', style: { 'underlay-color': T.loop, 'underlay-opacity': 0.4, 'underlay-padding': 6 } },
   { selector: 'node.inloop', style: { 'underlay-opacity': 0.5, 'underlay-padding': 4, 'underlay-shape': 'round-rectangle' } },
@@ -157,8 +160,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
   useEffect(() => {
     const cy = cyRef.current!;
     cy.batch(() => {
-      cy.elements().removeClass('star selected faded seethrough inloop proposed marked focused');
-      cy.nodes().forEach((n) => { if (p.starred.has(n.id())) n.addClass('star'); if (p.marked?.has(n.id())) n.addClass('marked'); });
+      cy.elements().removeClass('star selected faded seethrough inloop proposed marked focused pending');
+      cy.nodes().forEach((n) => { if (p.starred.has(n.id())) n.addClass('star'); if (p.marked?.has(n.id())) n.addClass('marked'); if (p.pending?.has(n.id())) n.addClass('pending'); });
       if (p.proposedEdge) {
         const e = cy.getElementById(p.proposedEdge);
         e.addClass('proposed');
@@ -183,7 +186,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
       cy.nodes().grabify();
       if (!p.canDrag) cy.nodes().ungrabify();
     });
-  }, [p.starred, p.selectedPoi, p.loop, p.proposedEdge, p.canDrag, p.faded, p.pois, p.edges, p.marked, p.focus]);
+  }, [p.starred, p.selectedPoi, p.loop, p.proposedEdge, p.canDrag, p.faded, p.pois, p.edges, p.marked, p.pending, p.focus]);
 
   useImperativeHandle(ref, () => ({
     zoomIn: () => { const cy = cyRef.current!; cy.zoom({ level: cy.zoom() * 1.25, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }); },

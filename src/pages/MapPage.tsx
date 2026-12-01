@@ -18,6 +18,7 @@ import { GROUP_SIZE, type Group, type Sign } from '../types';
 import { groupTitle } from './Groups';
 import { groupScore, POINTS } from '../score';
 import { ScoreDialog } from '../ScoreParts';
+import { closeRename, PoiEditDialog, RenameCard, type PoiWithRename } from '../poiEdit';
 import { countHe, GOAL, pickSurprise, sessionRecap, teamGoal, type Recap } from '../game';
 
 type Panel =
@@ -62,6 +63,9 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   const [busy, setBusy] = useState(false);
   const [confirmEndEmpty, setConfirmEndEmpty] = useState(false);
   const [editQ, setEditQ] = useState(false);
+  const [editPoi, setEditPoi] = useState<string | null>(null);
+  const [editNotice, setEditNotice] = useState('');
+  const closing = useRef<Set<string>>(new Set());
   const [confirmClose, setConfirmClose] = useState(false);
   const [backOnline, setBackOnline] = useState(false);
   const wasOffline = useRef(false);
@@ -179,6 +183,19 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   const notPlaced = demo ? d.myPois.filter((p) => !myOnMapIds.has(p.id)) : d.myPois.filter((p) => !p.mapPoiId);
   const myReadyPois = notPlaced.filter((p) => !nameOnMap(p.name));
   const mySameAsMap = notPlaced.filter((p) => nameOnMap(p.name));
+  const renames = (d.pois as PoiWithRename[]).filter((p) => !!p.rename);
+  const pendingKey = renames.map((p) => p.id).join(',');
+  const pendingIds = useMemo(() => new Set(pendingKey ? pendingKey.split(',') : []), [pendingKey]);
+  // the proposer's client closes a name vote once every vote is in
+  useEffect(() => {
+    for (const p of renames) {
+      const r = p.rename!;
+      if (r.byUid !== uid || closing.current.has(p.id + r.at) || r.tally.yes + r.tally.no < r.voters) continue;
+      closing.current.add(p.id + r.at);
+      closeRename(p, gPath, uid, demo, d.pois).then((o) => o && setEditNotice(o === 'changed' ? `השם השתנה ל״${r.to}״.` : 'השם לא השתנה: אין רוב בעד.')).catch(() => closing.current.delete(p.id + r.at));
+    }
+  }, [renames.map((p) => `${p.id}:${p.rename!.tally.yes}:${p.rename!.tally.no}`).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!editNotice) return; const t = setTimeout(() => setEditNotice(''), 5000); return () => clearTimeout(t); }, [editNotice]);
   const resolveEnd = (r: { kind: 'zone' | 'map'; id: string } | null) => {
     if (!r) return null;
     if (r.kind === 'map') return d.pois.some((p) => p.id === r.id) ? r.id : null;
@@ -471,6 +488,8 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
           <span>{selected.tags?.length ? `תגית: ${selected.tags.join(', ')} · ` : ''}של: {selected.ownerName}</span>
           <span>{outs} קשרים יוצאים · {ins} נכנסים</span>
           {stars.has(selected.id) && <span>כוכב: לפחות שני קשרים סיבתיים נכנסים.</span>}
+          {(selected as PoiWithRename).rename && <span style={{ color: 'var(--purple)', fontWeight: 700 }}>שם חדש מוצע: ״<bdi>{(selected as PoiWithRename).rename!.to}</bdi>״ · מחכה להצבעה</span>}
+          {selected.ownerUid === uid && playOpen && connected && !inFocus && <button className="btn quiet" style={{ alignSelf: 'flex-start' }} onClick={() => setEditPoi(selected.id)}>עריכה</button>}
           {ls.length > 0 && <>
             <span>חלק מ־{ls.length} לולאות <button className="link-btn" onClick={() => setHelp('loop')} aria-label="מה זו לולאה?">?</button></span>
             {ls.map((l, i) => (
@@ -629,7 +648,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
           edges={visibleEdges.concat(proposal && (proposal.status === 'listening' || proposal.status === 'voting') && !visibleEdges.includes(proposal) ? [proposal] : [])
             .map((c) => ({ id: c.id, from: c.from, to: c.to, sign: c.sign, status: c.status, thick: c.hasExternal }))}
           starred={stars} selectedPoi={selectedPoi} loop={shownLoop ? { nodes: shownLoop.ids, edges: shownLoop.edgeIds } : null}
-          proposedEdge={inFocus && proposal ? proposal.id : null} canDrag={canMove} faded={!connected}
+          proposedEdge={inFocus && proposal ? proposal.id : null} canDrag={canMove} faded={!connected} pending={pendingIds}
           onSelectPoi={(id) => { setSelectedPoi(id); setLoopShown(null); setMapLoop(null); setPanel(id ? { kind: 'poi', id } : { kind: 'turn' }); setPanelOpen(true); }}
           onSelectEdge={(id) => { setSelectedPoi(null); setPanel({ kind: 'edge', id }); setPanelOpen(true); }}
           onDragEnd={onDragEnd} />
@@ -711,12 +730,18 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
   return (
     <MapShell title={group?.question || ''} status={statusLine} demo={demo} onSkip={() => setView('list')} onEditQuestion={demo && isInstructor && group ? () => setEditQ(true) : undefined}>
       {editQ && group && <QuestionDialog groupId={group.id} current={group.question || ''} onClose={() => setEditQ(false)} />}
+      {editPoi && d.pois.find((p) => p.id === editPoi) && <PoiEditDialog poi={d.pois.find((p) => p.id === editPoi) as PoiWithRename} gPath={gPath} demo={demo} uid={uid} myName={myName}
+        linked={d.causeways.filter((c) => c.from === editPoi || c.to === editPoi).length} voterIds={present.filter((id) => id !== uid)} allPois={d.pois}
+        onClose={() => setEditPoi(null)} onNotice={setEditNotice} />}
       <main style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <h1 className="sr-only">{demo ? 'מפת תרגול' : `המפה של ${group ? groupTitle(group) : 'הקבוצה'}`}</h1>
         <aside id="panel" style={{ flex: panelOpen ? '0 0 230px' : '0 0 44px', width: panelOpen ? 230 : 44, borderLeft: '1px solid var(--divider)', background: 'var(--surface)', padding: 10, display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto' }}>
           <button className="btn quiet" aria-expanded={panelOpen} aria-controls="panel" style={{ alignSelf: 'flex-start', minHeight: 32 }} onClick={() => setPanelOpen(!panelOpen)}>{panelOpen ? 'צמצום ›' : '‹'}</button>
           {panelOpen && <>
             {playOpen && turnCard}
+            {editNotice && <section className="card" role="status" style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>{editNotice}</section>}
+            {playOpen && renames.map((p) => <RenameCard key={p.id + p.rename!.at} poi={p} gPath={gPath} uid={uid} demo={demo} allPois={d.pois} connected={connected}
+              onShow={() => { setSelectedPoi(p.id); setPanel({ kind: 'poi', id: p.id }); canvas.current?.focusOn([p.id]); }} />)}
             {recap && <RecapCard r={recap} showPoints={scoreOn} />}
             {scoreOn && !inFocus && panel.kind === 'turn' && (
               <section className="card row between" style={{ flexDirection: 'row', gap: 6, fontSize: 13, padding: '10px 12px', borderTop: '3px solid var(--gold)' }}>
@@ -1093,6 +1118,7 @@ function Legend({ onClose, onHelp }: { onClose: () => void; onHelp: (h: keyof ty
       <span>קו מקווקו עם <b>?</b>: ערפל, הקבוצה עוד לא הכריעה.</span>
       <span>כוכב: לפחות שני קשרים סיבתיים נכנסים.</span>
       <span className="row" style={{ gap: 6 }}><DirSwatch dir="up" /> נקודה ירוקה: נרצה יותר · <DirSwatch dir="down" /> נקודה אדומה: נרצה פחות</span>
+      <span><b style={{ color: 'var(--purple)' }}>מסגרת סגולה מקווקוות</b>: הצעה לשם חדש מחכה להצבעה.</span>
       <span><b>לולאה מעצימה:</b> כל סיבוב מחזק את עצמו. <b>לולאה מאזנת:</b> הלולאה מרסנת את עצמה.</span>
       <span className="small">עוד הסברים:{' '}
         {(['fog', 'loop', 'parked', 'evidence', 'vote'] as const).map((h, i) => <span key={h}>{i > 0 && ' · '}<button className="link-btn" onClick={() => onHelp(h)}>{{ fog: 'מה זה ערפל?', loop: 'מה זו לולאה?', parked: 'מה זה קשרים בהמתנה?', evidence: 'על מה זה מבוסס?', vote: 'איך מצביעים?' }[h]}</button></span>)}

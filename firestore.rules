@@ -68,6 +68,16 @@ service cloud.firestore {
         match /pois/{p} {
           allow read: if canSee(g);
           allow write: if isInstructor() || canPlay(g);
+
+          // Secret ballot on a new name for a POI the group already built on: only the voter reads or writes it.
+          match /renameVotes/{uid} {
+            allow read: if signedIn() && request.auth.uid == uid;
+            allow create, update: if (canPlay(g) || (isInstructor() && isDemo(g))) && request.auth.uid == uid
+              && get(/databases/$(database)/documents/courses/$(c)/groups/$(g)/pois/$(p)).data.get('rename', null) != null;
+            // the proposer deletes the ballots when the vote closes
+            allow delete: if (canPlay(g) || (isInstructor() && isDemo(g))) && (request.auth.uid == uid
+              || get(/databases/$(database)/documents/courses/$(c)/groups/$(g)/pois/$(p)).data.rename.byUid == request.auth.uid);
+          }
         }
         match /causeways/{k} {
           allow read: if canSee(g);
