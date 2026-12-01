@@ -268,6 +268,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     b.update(stateRef, { actionDone: true, lastAction: { kind: 'poi', id: ref.id } });
     await b.commit();
     setPanel({ kind: 'turn' });
+    setNotice(`״${name.trim()}״ במפה עכשיו.`);
   });
 
   const undoAction = () => guard(async () => {
@@ -513,8 +514,10 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     }
     if (panel.kind === 'addPoi' && canAct) return (
       <section className="card" style={{ gap: 8, fontSize: 13 }}>
-        {!(demo && isInstructor) && <strong>נקודות העניין שלי ({myReadyPois.length})</strong>}
-        {myReadyPois.length === 0 && mySameAsMap.length === 0 && !(demo && isInstructor) && <span>כל נקודות העניין שלך כבר במפה. אפשר לכתוב חדשה.</span>}
+        {/* practice map: everyone writes a new POI straight on the map (the Individual Zone may be locked); zone POIs still show if there are any */}
+        {!demo && <strong>נקודות העניין שלי ({myReadyPois.length})</strong>}
+        {demo && myReadyPois.length > 0 && <strong>מהאזור האישי ({myReadyPois.length})</strong>}
+        {myReadyPois.length === 0 && mySameAsMap.length === 0 && !demo && <span>כל נקודות העניין שלך כבר במפה. אפשר לכתוב חדשה.</span>}
         {myReadyPois.map((p) => (
           <div key={p.id} className="row between" style={{ gap: 6 }}>
             <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{p.name}</span>
@@ -527,7 +530,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
             <span className="muted small">כבר במפה. אפשר לחבר אליה קשרים סיבתיים.</span>
           </div>
         ))}
-        {demo && isInstructor ? <QuickPoi busy={busy} onAdd={addDirectPoi} taken={(n) => !!nameOnMap(n)} /> : <Link className="btn quiet" to={`/me/poi/new?from=${demo ? 'demo' : 'map'}`}>+ נקודת עניין חדשה</Link>}
+        {demo ? <QuickPoi busy={busy} onAdd={addDirectPoi} taken={(n) => !!nameOnMap(n)} /> : <Link className="btn quiet" to="/me/poi/new?from=map">+ נקודת עניין חדשה</Link>}
         <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setPanel({ kind: 'turn' })}>חזרה</button>
       </section>
     );
@@ -586,7 +589,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
       {!sessionOk && <span className="small">כשבניית המפה תיפתח, התור יתחיל ממי שנמצא.</span>}
       {isMyTurn && playOpen && st!.phase === 'turn' && !st!.actionDone && <>
         {!firstRoundDone && <span className="small">סבב ראשון: נקודת עניין אחת לכל מי שכאן.</span>}
-        <TurnBtn active={panel.kind === 'addPoi'} onClick={() => setPanel({ kind: 'addPoi' })} disabled={!connected}>{demo && isInstructor ? '+ נקודת עניין' : `+ נקודת עניין · ${myReadyPois.length} מוכנות`}</TurnBtn>
+        <TurnBtn active={panel.kind === 'addPoi'} onClick={() => setPanel({ kind: 'addPoi' })} disabled={!connected}>{demo ? '+ נקודת עניין' : `+ נקודת עניין · ${myReadyPois.length} מוכנות`}</TurnBtn>
         <TurnBtn active={panel.kind === 'addCause' || panel.kind === 'newCause'} onClick={() => setPanel({ kind: 'addCause' })} disabled={!firstRoundDone || !connected || d.pois.length < 2}>{firstRoundDone ? `+ קשר סיבתי · ${readyDrafts.length} מוכן` : '+ קשר סיבתי · אחרי הסבב הראשון'}</TurnBtn>
         <TurnBtn active={panel.kind === 'revote'} onClick={() => setPanel({ kind: 'revote' })} disabled={!firstRoundDone || revotable.length === 0 || !connected}>הצבעה חוזרת · {revotable.length} קשרים</TurnBtn>
         <TurnBtn onClick={() => setConfirmEndEmpty(true)} quiet>סיימתי</TurnBtn>
