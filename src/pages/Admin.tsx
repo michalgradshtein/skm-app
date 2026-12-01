@@ -33,6 +33,7 @@ export function Admin() {
   const [confirmClose, setConfirmClose] = useState(false);
   const [moving, setMoving] = useState<Member | null>(null);
   const [deleting, setDeleting] = useState<Group | null>(null);
+  const [merging, setMerging] = useState<Group | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [ids, setIds] = useState<Record<string, string>>({});
   const [editTotal, setEditTotal] = useState(false);
@@ -276,6 +277,7 @@ export function Admin() {
                 <div className="row" style={{ marginTop: 'auto', gap: 14 }}>
                   <a className="btn quiet" href={`/admin/report/${g.id}`}>הדוח</a>
                   <button className="link-btn" style={{ color: 'var(--text-2)' }} onClick={() => updateDoc(doc(db, coursePath, 'groups', g.id), { hidden: !g.hidden })}>{g.hidden ? 'הצגה לסטודנטים' : 'הסתרה מהסטודנטים'}</button>
+                  {g.memberCount > 0 && real.length > 1 && <button className="link-btn" style={{ color: 'var(--text-2)' }} onClick={() => setMerging(g)}>מיזוג לקבוצה אחרת</button>}
                   <button className="link-btn" style={{ color: 'var(--text-2)' }} onClick={() => setDeleting(g)}>מחיקת הקבוצה</button>
                 </div>
               </div>
@@ -331,6 +333,7 @@ export function Admin() {
           </div>
         </Dialog>
       )}
+      {merging && <MergeDialog src={merging} groups={real} members={members.filter((m) => !m.removed)} onClose={() => setMerging(null)} onDelete={(g) => { setMerging(null); setDeleting(g); }} />}
       {deleting && (
         <Dialog title={`למחוק את ${deleting.name?.trim() ? `הקבוצה ״${deleting.name.trim()}״` : `קבוצה ${deleting.number}`}?`} onClose={() => setDeleting(null)}>
           {members.some((m) => m.groupId === deleting.id)
@@ -351,5 +354,61 @@ export function Admin() {
         </Dialog>
       )}
     </>
+  );
+}
+
+/** Merge a group into another: everyone moves at once. Their Individual Zones go with them; the group's question and map stay behind. */
+function MergeDialog({ src, groups, members, onClose, onDelete }: { src: Group; groups: Group[]; members: Member[]; onClose: () => void; onDelete: (g: Group) => void }) {
+  const [target, setTarget] = useState<Group | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [err, setErr] = useState('');
+  const moving = members.filter((m) => m.groupId === src.id);
+  const n = moving.length;
+  const merge = async () => {
+    if (!target) return;
+    setBusy(true); setErr('');
+    try {
+      await runTransaction(db, async (tx) => {
+        const roster: Record<string, unknown> = {};
+        for (const m of moving) roster[`roster.${m.id}`] = m.name;
+        tx.update(doc(db, coursePath, 'groups', src.id), { memberCount: increment(-n), roster: {}, smallRequest: null });
+        tx.update(doc(db, coursePath, 'groups', target.id), { memberCount: increment(n), ...roster });
+        for (const m of moving) tx.update(doc(db, coursePath, 'members', m.id), { groupId: target.id });
+      });
+      setDone(true);
+    } catch { setErr('המיזוג לא הצליח. אפשר לנסות שוב.'); } finally { setBusy(false); }
+  };
+  if (done) return (
+    <Dialog title="המיזוג הושלם" onClose={onClose} labelId="merge-done-h">
+      <p>{n === 1 ? 'משתתף אחד עבר' : `${n} משתתפים עברו`} ל{groupTitle(target!)}. {groupTitle(src)} ריקה עכשיו.</p>
+      <div className="row"><button className="btn" onClick={() => onDelete({ ...src, memberCount: 0 })}>מחיקת הקבוצה הריקה</button><button className="btn quiet" onClick={onClose}>להשאיר אותה</button></div>
+    </Dialog>
+  );
+  return (
+    <Dialog title={`מיזוג ${groupTitle(src)}`} onClose={onClose} labelId="merge-h">
+      <p>כל מי שבקבוצה עובר לקבוצה שבוחרים כאן: <bdi>{moving.map((m) => m.name).join(', ')}</bdi>.</p>
+      <p className="muted">האזור האישי של כל אחד ואחת עובר איתם. שאלת החקר והמפה של {groupTitle(src)} לא עוברות.</p>
+      {!target ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <strong>לאיזו קבוצה?</strong>
+          {groups.filter((g) => g.id !== src.id).map((g) => {
+            const after = (g.memberCount || 0) + n;
+            const over = after > GROUP_SIZE.max;
+            return (
+              <button key={g.id} className="btn quiet" style={{ justifyContent: 'space-between', display: 'flex' }} disabled={over} onClick={() => setTarget(g)}>
+                <span>{groupTitle(g)}</span><span className="muted small">{g.memberCount || 0} בקבוצה · {over ? `יהיו ${after}, יותר מ־${GROUP_SIZE.max}` : `יהיו ${after}`}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <>
+          <p><b>להעביר {n === 1 ? 'משתתף אחד' : `${n} משתתפים`} ל{groupTitle(target)}?</b> בקבוצה יהיו {(target.memberCount || 0) + n}.</p>
+          {err && <span className="error" role="alert">{err}</span>}
+          <div className="row"><button className="btn" disabled={busy} onClick={merge}>מיזוג</button><button className="btn quiet" onClick={() => setTarget(null)}>חזרה</button></div>
+        </>
+      )}
+    </Dialog>
   );
 }
