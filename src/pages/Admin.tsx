@@ -7,7 +7,7 @@ import { groupTitle } from './Groups';
 import { GROUP_SIZE, type Group, type GroupPlay, type Member } from '../types';
 
 const DEFAULT_TOPIC = 'השלכות הבינה המלאכותית על תקשורת בארגונים';
-const PLAY_LABEL: Record<GroupPlay, string> = { open: 'פתוחה', paused: 'מושהית', closed: 'סגורה' };
+const PLAY_LABEL: Record<GroupPlay, string> = { open: 'פתוחה', paused: 'מושהית', closed: 'סגורה עד המפגש הבא' };
 const PLAY_TONE: Record<GroupPlay, Tone> = { open: 'on', paused: 'wait', closed: 'off' };
 type Tone = 'on' | 'off' | 'wait';
 // Status at a glance: green = open or shown, red = closed or hidden, amber = paused. The word is always there too.
@@ -175,12 +175,12 @@ export function Admin() {
         </section>
 
         <section className="card">
-          <h2>עבודה בקבוצות: <Status tone={course.workOpen === false ? 'off' : 'on'}>{course.workOpen === false ? 'סגורה' : 'פתוחה'}</Status></h2>
-          <p className="muted">כשהיא סגורה, סטודנטים רק נכנסים ובוחרים קבוצה. שם הקבוצה, שאלת החקר והאזור האישי נעולים עד שפותחים כאן.</p>
+          <h2>עבודה בקבוצות: <Status tone={course.workOpen === false ? 'off' : 'on'}>{course.workOpen === false ? 'נעולה' : 'פתוחה'}</Status></h2>
+          <p className="muted">כשהיא נעולה, סטודנטים רק נכנסים ובוחרים קבוצה. שם הקבוצה, שאלת החקר והאזור האישי נעולים עד שפותחים כאן.</p>
           <div className="row">
             {course.workOpen === false
-              ? <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { workOpen: true })}>פתיחה</button>
-              : <button className="btn secondary" onClick={() => updateDoc(doc(db, coursePath), { workOpen: false })}>סגירה</button>}
+              ? <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { workOpen: true })}>פתיחת העבודה בקבוצות</button>
+              : <button className="btn secondary" onClick={() => updateDoc(doc(db, coursePath), { workOpen: false })}>נעילת העבודה בקבוצות</button>}
           </div>
         </section>
 
@@ -193,23 +193,23 @@ export function Admin() {
               : <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { scoreOn: true })}>הצגה לסטודנטים</button>}
           </div>
           {course.scoreOn && <>
-            <h3 style={{ marginTop: 6 }}>טבלת הניקוד: <Status tone={course.leaderboardOn ? 'on' : 'off'}>{course.leaderboardOn ? 'פתוחה לסטודנטים' : 'סגורה'}</Status></h3>
-            <p className="muted">כשהיא פתוחה, סטודנטים יכולים לפתוח טבלה עם הניקוד של כל הקבוצות.</p>
+            <h3 style={{ marginTop: 6 }}>טבלת הניקוד: <Status tone={course.leaderboardOn ? 'on' : 'off'}>{course.leaderboardOn ? 'מוצגת לסטודנטים' : 'מוסתרת'}</Status></h3>
+            <p className="muted">כשהיא מוצגת, סטודנטים יכולים לפתוח טבלה עם הניקוד של כל הקבוצות.</p>
             <div className="row">
               {course.leaderboardOn
-                ? <button className="btn secondary" onClick={() => updateDoc(doc(db, coursePath), { leaderboardOn: false })}>סגירה</button>
-                : <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { leaderboardOn: true })}>פתיחה</button>}
+                ? <button className="btn secondary" onClick={() => updateDoc(doc(db, coursePath), { leaderboardOn: false })}>הסתרת הטבלה</button>
+                : <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { leaderboardOn: true })}>הצגת הטבלה לסטודנטים</button>}
             </div>
           </>}
         </section>
 
         <section className="card">
-          <h2>דוח הניתוח: <Status tone={course.reportOn ? 'on' : 'off'}>{course.reportOn ? 'פתוח לסטודנטים' : 'סגור'}</Status></h2>
-          <p className="muted">כשהוא פתוח, כל קבוצה רואה את הדוח של המפה שלה, והוא מתעדכן עם המפה. את הדוח של כל קבוצה אפשר לראות תמיד מהתצוגה החיה (״הדוח״).</p>
+          <h2>דוח הניתוח: <Status tone={course.reportOn ? 'on' : 'off'}>{course.reportOn ? 'מוצג לסטודנטים' : 'מוסתר'}</Status></h2>
+          <p className="muted">כשהוא מוצג, כל קבוצה רואה את הדוח של המפה שלה, והוא מתעדכן עם המפה. את הדוח של כל קבוצה אפשר לראות תמיד מהתצוגה החיה (״הדוח״).</p>
           <div className="row">
             {course.reportOn
-              ? <button className="btn secondary" onClick={() => updateDoc(doc(db, coursePath), { reportOn: false })}>סגירה</button>
-              : <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { reportOn: true })}>פתיחה לסטודנטים</button>}
+              ? <button className="btn secondary" onClick={() => updateDoc(doc(db, coursePath), { reportOn: false })}>הסתרת הדוח</button>
+              : <button className="btn" onClick={() => updateDoc(doc(db, coursePath), { reportOn: true })}>הצגת הדוח לסטודנטים</button>}
           </div>
         </section>
 
@@ -237,10 +237,16 @@ export function Admin() {
         <section className="card">
           <h2>בניית המפה הקבוצתית: <Status tone={PLAY_TONE[course.groupPlay]}>{PLAY_LABEL[course.groupPlay]}</Status></h2>
           <div className="row">
-            {course.groupPlay !== 'open' && <button className="btn" onClick={() => setPlay('open')}>פתיחה</button>}
+            {course.groupPlay === 'closed' && <button className="btn" onClick={() => setPlay('open')}>התחלת מפגש חדש</button>}
+            {course.groupPlay === 'paused' && <button className="btn" onClick={() => setPlay('open')}>המשך מאיפה שעצרנו</button>}
             {course.groupPlay === 'open' && <button className="btn secondary" onClick={() => setPlay('paused')}>השהיה</button>}
-            {course.groupPlay !== 'closed' && <button className="btn quiet" onClick={() => setConfirmClose(true)}>סגירה</button>}
+            {course.groupPlay !== 'closed' && <button className="btn quiet" onClick={() => setConfirmClose(true)}>סיום המפגש</button>}
           </div>
+          <p className="muted small">
+            {course.groupPlay === 'closed' && 'מפגש חדש: סדר התורות נבנה מחדש, לפי מי שנכנס. המפות ממשיכות מאיפה שנשארו.'}
+            {course.groupPlay === 'open' && 'השהיה: עצירה קצרה. הכול נשאר במקום, גם התור והצבעה פתוחה. סיום המפגש: בסוף השיעור.'}
+            {course.groupPlay === 'paused' && 'המשך: הכול חוזר בדיוק לאותו מקום, עם אותו תור. סיום המפגש: בסוף השיעור.'}
+          </p>
         </section>
 
         <section className="card">
@@ -316,10 +322,10 @@ export function Admin() {
       </main>
 
       {confirmClose && (
-        <Dialog title="לסגור את בניית המפה לכל הקבוצות?" onClose={() => setConfirmClose(false)}>
-          <p>המפות נשמרות.</p>
+        <Dialog title="לסיים את המפגש לכל הקבוצות?" onClose={() => setConfirmClose(false)}>
+          <p>המפות נשמרות. בפעם הבאה מתחילים מפגש חדש, וסדר התורות נבנה מחדש.</p>
           <div className="row">
-            <button className="btn" onClick={async () => { await setPlay('closed'); setConfirmClose(false); }}>סגירה</button>
+            <button className="btn" onClick={async () => { await setPlay('closed'); setConfirmClose(false); }}>סיום המפגש</button>
             <button className="btn quiet" onClick={() => setConfirmClose(false)}>ביטול</button>
           </div>
         </Dialog>
