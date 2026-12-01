@@ -52,7 +52,7 @@ export function ScoreBreakdown({ score }: { score: Score }) {
           </tr>
         ))}
       </tbody>
-      <tfoot><tr><td colSpan={2} style={{ padding: '8px 0', fontWeight: 700 }}>סך הכול</td><td style={{ padding: '8px 0', fontWeight: 700, fontSize: 18, color: 'var(--ink)', textAlign: 'left' }}>{score.total}</td></tr></tfoot>
+      <tfoot><tr><td colSpan={2} style={{ padding: '8px 0', fontWeight: 700 }}>סך הכל</td><td style={{ padding: '8px 0', fontWeight: 700, fontSize: 18, color: 'var(--ink)', textAlign: 'left' }}>{score.total}</td></tr></tfoot>
     </table>
   );
 }
