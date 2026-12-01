@@ -527,7 +527,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
             <span className="muted small">כבר במפה. אפשר לחבר אליה קשרים סיבתיים.</span>
           </div>
         ))}
-        {demo && isInstructor ? <QuickPoi busy={busy} onAdd={addDirectPoi} taken={(n) => !!nameOnMap(n)} /> : <Link className="btn quiet" to="/me/poi/new">+ נקודת עניין חדשה</Link>}
+        {demo && isInstructor ? <QuickPoi busy={busy} onAdd={addDirectPoi} taken={(n) => !!nameOnMap(n)} /> : <Link className="btn quiet" to={`/me/poi/new?from=${demo ? 'demo' : 'map'}`}>+ נקודת עניין חדשה</Link>}
         <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setPanel({ kind: 'turn' })}>חזרה</button>
       </section>
     );

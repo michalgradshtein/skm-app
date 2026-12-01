@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { addDoc, collection, deleteDoc, doc, getDoc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
@@ -97,6 +97,9 @@ export function PoiEdit() {
   const isNew = !id || id === 'new';
   const { user, isInstructor } = useSession();
   const nav = useNavigate();
+  // opened from the map on my turn: go straight back to the map after saving
+  const from = new URLSearchParams(useLocation().search).get('from');
+  const back = from === 'map' ? '/map' : from === 'demo' ? '/demo' : '/me';
   const [p, setP] = useState<Partial<ZonePoi>>({ name: '', explanation: '', tags: [], measure: '', desiredDirection: null });
   const [loaded, setLoaded] = useState(isNew);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -143,7 +146,7 @@ export function PoiEdit() {
     const data = { name, explanation: (p.explanation || '').trim(), tags, measure: (p.measure || '').trim(), desiredDirection: p.desiredDirection ?? null };
     if (isNew) {
       await addDoc(collection(db, coursePath, 'zones', user.uid, 'pois'), { ...data, mapPoiId: null, createdAt: serverTimestamp() });
-      nav('/me');
+      nav(back);
     } else {
       await updateDoc(ref!, data);
       setSaved(true);
@@ -161,7 +164,7 @@ export function PoiEdit() {
     <>
       <TopBar />
       <main className="page" style={{ maxWidth: 560, gap: 18 }}>
-        <Link to="/me" style={{ textDecoration: 'none' }}>→ חזרה לרשימה</Link>
+        <Link to={back} style={{ textDecoration: 'none' }}>→ {back === '/me' ? 'חזרה לרשימה' : 'חזרה למפה'}</Link>
         <h1>{isNew ? 'נקודת עניין חדשה' : 'נקודת עניין'}</h1>
         {p.instructorNote && (noteOpen ? (
           <div className="voice" style={{ position: 'relative', paddingInlineEnd: 44 }}>
