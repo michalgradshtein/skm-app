@@ -45,6 +45,12 @@ export function boxWidth(name: string) {
 
 /** w = frame width; ws = width with a star inside; sx = where the star sits (right end, before the name) */
 function sizes(name: string) { const w = boxWidth(name); return { w, ws: w + 22, sx: w + 22 - 30 }; }
+/** Fit the frame to the label as the map engine itself measures it (it can differ from our canvas measure while the web font settles). */
+function fitFrame(n: cytoscape.NodeSingular) {
+  const lw = n.boundingBox({ includeLabels: true, includeNodes: false, includeOverlays: false }).w;
+  const w = Math.max(boxWidth(n.data('name')), Math.ceil(lw) + 24);
+  if (w !== n.data('w')) n.data({ w, ws: w + 22, sx: w + 22 - 30 });
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const style: any[] = [
@@ -107,7 +113,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
     });
     cyRef.current = cy;
     // the web font may arrive after the first drawing: re-measure the frames once it is ready
-    document.fonts?.ready.then(() => { if (!cy.destroyed()) cy.nodes().forEach((n) => { n.data(sizes(n.data('name'))); }); });
+    // (ready can resolve before the font is even requested, so also listen for any font that finishes loading later)
+    const remeasure = () => { if (cy.destroyed()) return; cy.nodes().forEach((n) => { n.data(sizes(n.data('name'))); }); cy.style().update(); cy.nodes().forEach(fitFrame); };
+    document.fonts?.ready.then(remeasure);
+    document.fonts?.addEventListener?.('loadingdone', remeasure);
     cy.on('tap', 'node', (e) => props.current.onSelectPoi(e.target.id()));
     cy.on('tap', 'edge', (e) => props.current.onSelectEdge(e.target.id()));
     cy.on('tap', (e) => { if (e.target === cy) props.current.onSelectPoi(null); });
@@ -116,7 +125,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
       const n = e.target; dragging.current = null;
       if (props.current.canDrag) props.current.onDragEnd(n.id(), Math.round(n.position('x')), Math.round(n.position('y')));
     });
-    return () => cy.destroy();
+    return () => { document.fonts?.removeEventListener?.('loadingdone', remeasure); cy.destroy(); };
   }, []);
 
   // sync elements with data
@@ -146,6 +155,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
         else e.data(data);
       }
     });
+    cy.nodes().forEach(fitFrame);
     // POIs that moved glide to their new place (about a second), so everyone can follow where each one went
     const calm = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     for (const { n, to } of moves) {
