@@ -118,7 +118,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setPopupBlocked(true);
         await signInWithRedirect(auth, googleProvider);
       } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        setSignInError('הכניסה לא הצליחה. אפשר לנסות שוב. אם זה חוזר, כדאי לכתוב למרצה.');
+        setSignInError('הכניסה לא הצליחה. אפשר לנסות שוב. אם זה חוזר, כדאי לכתוב למנחה.');
       }
     }
   };

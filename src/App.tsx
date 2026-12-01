@@ -35,7 +35,7 @@ function Gate() {
     );
   }
   if (!member) return <Loading />;
-  if (member.removed) return <Message text="אין לחשבון הזה גישה לקורס. נראה לך שזו טעות? כדאי לכתוב למרצה." />;
+  if (member.removed) return <Message text="אין לחשבון הזה גישה לקורס. נראה לך שזו טעות? כדאי לכתוב למנחה." />;
   if (expired) return <Message text="הקורס הסתיים, והגישה לקבוצות נסגרה. תודה על המיפוי המשותף." />;
   if (!member.privacyAckAt) return <Privacy />;
   if (!detailsReady) return <Loading />;

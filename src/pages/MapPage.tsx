@@ -920,7 +920,7 @@ function SmallPanel() {
   return (
     <section className="card" style={{ gap: 6 }}>
       <strong style={{ color: 'var(--ink)' }}>המפה נפתחת כשיש בקבוצה לפחות {GROUP_SIZE.min}</strong>
-      <span className="small">קבוצה קטנה יותר? בדף הקבוצה אפשר לבקש מהמרצה לאשר אותה.</span>
+      <span className="small">קבוצה קטנה יותר? בדף הקבוצה אפשר לבקש מהמנחה לאשר אותה.</span>
       <Link className="btn secondary" to="/group">לדף הקבוצה</Link>
     </section>
   );

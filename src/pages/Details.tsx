@@ -50,7 +50,7 @@ export function Details({ firstTime = false }: { firstTime?: boolean }) {
           <label className="field" htmlFor="d-id">מספר תעודת זהות
             <input id="d-id" dir="ltr" inputMode="numeric" autoComplete="off" value={id} maxLength={9} aria-invalid={err?.field === 'id'} aria-describedby="d-id-hint d-id-err"
               style={{ textAlign: 'right' }} onChange={(e) => { setId(e.target.value.replace(/\D/g, '')); if (err?.field === 'id') setErr(null); }} />
-            <span className="hint" id="d-id-hint">9 ספרות, כולל ספרת הביקורת. רק המרצה רואה את המספר, כדי לזהות אותך בעבודה מול המכללה.</span>
+            <span className="hint" id="d-id-hint">9 ספרות, כולל ספרת הביקורת. רק המנחה רואה את המספר, כדי לזהות אותך בעבודה מול המכללה.</span>
             {err?.field === 'id' && <span className="error" id="d-id-err" role="alert">{err.text}</span>}
           </label>
           <div className="row">

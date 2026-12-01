@@ -59,7 +59,7 @@ export function MyZone() {
               <span className="item-title" dir="auto">{p.name}</span>
               <span className="row">
                 {p.mapPoiId && <span className="muted small">במפה</span>}
-                {hasNewNote(p) && <span className="badge-note">הערה חדשה מהמרצה</span>}
+                {hasNewNote(p) && <span className="badge-note">הערה חדשה מהמנחה</span>}
               </span>
             </span>
             {p.explanation && <span className="muted" dir="auto" style={{ fontSize: 15 }}>{p.explanation}</span>}
@@ -165,12 +165,12 @@ export function PoiEdit() {
         <h1>{isNew ? 'נקודת עניין חדשה' : 'נקודת עניין'}</h1>
         {p.instructorNote && (noteOpen ? (
           <div className="voice" style={{ position: 'relative', paddingInlineEnd: 44 }}>
-            <strong>הערה מהמרצה</strong><span dir="auto">{p.instructorNote}</span>
+            <strong>הערה מהמנחה</strong><span dir="auto">{p.instructorNote}</span>
             <button type="button" aria-label="סגירת ההערה" onClick={() => setNoteOpen(false)}
               style={{ position: 'absolute', insetInlineEnd: 6, top: 6, width: 36, height: 36, border: 0, background: 'transparent', color: 'var(--purple)', fontSize: 22, cursor: 'pointer', borderRadius: 4 }}>×</button>
           </div>
         ) : (
-          <button type="button" className="link-btn" style={{ alignSelf: 'flex-start', color: 'var(--purple)' }} onClick={() => setNoteOpen(true)}>הצגת ההערה מהמרצה</button>
+          <button type="button" className="link-btn" style={{ alignSelf: 'flex-start', color: 'var(--purple)' }} onClick={() => setNoteOpen(true)}>הצגת ההערה מהמנחה</button>
         ))}
         <form onSubmit={submit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <label className="field">שם קצר

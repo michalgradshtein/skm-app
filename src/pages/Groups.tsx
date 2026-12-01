@@ -51,7 +51,7 @@ export function Groups() {
       <TopBar />
       <main className="page">
         <h1>בחירת קבוצה</h1>
-        <p>בוחרים קבוצה אחת, והיא נשארת עד סוף הקורס. צריך לעבור? המרצה יכולה להעביר.</p>
+        <p>בוחרים קבוצה אחת, והיא נשארת עד סוף הקורס. צריך לעבור? המנחה יכולה להעביר.</p>
         {groups && groups.length === 0 && <p className="muted">עוד אין קבוצות. הן ייפתחו בקרוב.</p>}
         <div className="grid3">
           {groups?.map((g) => (
@@ -74,7 +74,7 @@ export function Groups() {
       </main>
       {confirm && (
         <Dialog title={`להצטרף ל${confirm.name?.trim() ? `קבוצה ״${confirm.name.trim()}״` : `קבוצה ${confirm.number}`}?`} onClose={() => setConfirm(null)}>
-          <p>אחר כך רק המרצה יכולה להעביר.</p>
+          <p>אחר כך רק המנחה יכולה להעביר.</p>
           <div className="row">
             <button className="btn" onClick={() => join(confirm)}>הצטרפות</button>
             <button className="btn quiet" onClick={() => setConfirm(null)}>ביטול</button>

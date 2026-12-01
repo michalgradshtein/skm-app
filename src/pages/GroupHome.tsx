@@ -116,8 +116,8 @@ export function GroupHome() {
               {tooSmall && <>
                 <p className="voice small" role="status">המפה נפתחת כשיש בקבוצה לפחות {GROUP_SIZE.min}. עכשיו יש {size}.</p>
                 {group.smallRequest
-                  ? <p className="muted small">ביקשתם מהמרצה לאשר קבוצה של {group.smallRequest.size}. הבקשה ממתינה.</p>
-                  : <button className="btn quiet" onClick={askSmall}>בקשה מהמרצה לאשר קבוצה של {size}</button>}
+                  ? <p className="muted small">ביקשתם מהמנחה לאשר קבוצה של {group.smallRequest.size}. הבקשה ממתינה.</p>
+                  : <button className="btn quiet" onClick={askSmall}>בקשה מהמנחה לאשר קבוצה של {size}</button>}
               </>}
               {workOpen && ready < 2 && <p className="muted">צריך לפחות 2 נקודות עניין לפני בניית המפה. יש לך {ready}.</p>}
               <Link to="/map" className={open ? 'btn' : 'btn secondary'} style={{ marginTop: 'auto' }}>כניסה למפה</Link>
@@ -125,7 +125,7 @@ export function GroupHome() {
             <article className="card">
               <h3>האזור האישי</h3>
               {workOpen ? <>
-                <p>{ready} נקודות עניין {newNote && <> · <span className="badge-note">הערה חדשה מהמרצה</span></>}</p>
+                <p>{ready} נקודות עניין {newNote && <> · <span className="badge-note">הערה חדשה מהמנחה</span></>}</p>
                 <Link to="/me" className="btn secondary" style={{ marginTop: 'auto' }}>לאזור האישי</Link>
               </> : <p>האזור האישי ייפתח במפגש.</p>}
             </article>
