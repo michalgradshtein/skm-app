@@ -1,4 +1,5 @@
 // Logic tests (not shipped): vote rule, loop finder, gold star. Run: npm run test:logic
+import { externalAfterEdit, fixLink } from '../src/evidence.ts';
 import { decide } from '../src/discussion.ts';
 import { findLoops, starred, loopClosedBy } from '../src/graph.ts';
 import { groupScore, rankOf } from '../src/score.ts';
@@ -104,3 +105,17 @@ ok('no star when one is fog', !S.has('e'));
   ok('countHe: Hebrew number words', countHe(1, 'כוכב', 'כוכבים', false) === 'כוכב אחד' && countHe(2, 'נקודה', 'נקודות', true) === 'שתי נקודות' && countHe(12, 'x', 'קשרים', false) === '12 קשרים');
 }
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
+
+// ---- editing the source of an existing causeway ----
+{
+  const per = { kind: 'personal' } as const; const ext = { kind: 'external', source: 'public', link: 'https://a.org' } as const;
+  const is = (got: unknown, want: unknown, what: string) => { if (got !== want) { console.error('FAIL', what, got); process.exit(1); } };
+  is(externalAfterEdit({ status: 'accepted', hasExternal: false, proposerEvidence: per }, ext), true, 'personal → external: thick');
+  is(externalAfterEdit({ status: 'accepted', hasExternal: true, proposerEvidence: ext, lastResult: { external: 0 } }, per), false, 'external → personal: regular');
+  is(externalAfterEdit({ status: 'accepted', hasExternal: true, proposerEvidence: ext, lastResult: { external: 1 } }, per), true, 'a voter brought external evidence: stays thick');
+  is(externalAfterEdit({ status: 'parked', hasExternal: false, proposerEvidence: per }, ext), false, 'parked: the next vote decides');
+  is(fixLink(' www.hbr.org/a?b=1 '), 'https://www.hbr.org/a?b=1', 'link without https');
+  is(fixLink('https://hbr.org'), 'https://hbr.org', 'full link');
+  is(fixLink('Edmondson, 1999'), 'Edmondson, 1999', 'a reference');
+  console.log('source edit: ok');
+}

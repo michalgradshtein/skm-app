@@ -19,6 +19,7 @@ import { groupTitle } from './Groups';
 import { groupScore, POINTS } from '../score';
 import { ScoreDialog } from '../ScoreParts';
 import { closeRename, PoiEditDialog, RenameCard, type PoiWithRename } from '../poiEdit';
+import { cleanEvidence, externalAfterEdit } from '../evidence';
 import { countHe, GOAL, pickSurprise, sessionRecap, teamGoal, type Recap } from '../game';
 
 type Panel =
@@ -360,6 +361,19 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     });
   });
 
+  /** The proposer updates what an existing causeway is based on. No turn and no new vote: the causeway itself doesn't change. */
+  const saveSource = async (cid: string, evidence: Evidence): Promise<boolean> => {
+    try {
+      await runTransaction(db, async (tx) => {
+        const ref = doc(db, gPath, 'causeways', cid);
+        const cur = (await tx.get(ref)).data() as MapCauseway | undefined;
+        if (!cur || !canEditSource(cur, uid)) throw new Error('not editable now');
+        tx.update(ref, { proposerEvidence: evidence, hasExternal: externalAfterEdit(cur, evidence) });
+      });
+      return true;
+    } catch (e) { console.error(e); return false; }
+  };
+
   const discussed = () => guard(async () => {
     if (!st || !stateRef) return;
     if (st.discussion?.then === 'listen' && proposal) {
@@ -510,7 +524,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     }
     if (panel.kind === 'edge') {
       const c = d.causeways.find((x) => x.id === panel.id);
-      if (c) return <EdgeDetails c={c} poiName={poiName} onClose={() => setPanel({ kind: 'turn' })} onHelp={setHelp} />;
+      if (c) return <EdgeDetails key={c.id} c={c} canEdit={canEditSource(c, uid)} onSave={(e) => saveSource(c.id, e)} poiName={poiName} onClose={() => setPanel({ kind: 'turn' })} onHelp={setHelp} />;
     }
     if (panel.kind === 'addPoi' && canAct) return (
       <section className="card" style={{ gap: 8, fontSize: 13 }}>
@@ -976,15 +990,6 @@ function WaitPanel({ c, poiName, onClose }: { c: MapCauseway; poiName: (id: stri
   );
 }
 
-/** Keep only what was filled in: no empty link or note goes to the database. */
-function cleanEvidence(e: Evidence): Evidence {
-  if (e.kind === 'personal') return { kind: 'personal' };
-  const out: Evidence = { kind: 'external', source: e.source || 'public' };
-  if (e.link?.trim()) out.link = e.link.trim();
-  if (e.note?.trim()) out.note = e.note.trim();
-  return out;
-}
-
 function EvidencePicker({ value, onChange, idp, label }: { value: Evidence | null; onChange: (e: Evidence) => void; idp: string; label: string }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -1100,11 +1105,39 @@ function NewCausePanel({ pois, preset, onCancel, onSubmit, onHelp, busy, existin
   );
 }
 
-function EdgeDetails({ c, poiName, onClose, onHelp }: { c: MapCauseway; poiName: (id: string) => string; onClose: () => void; onHelp: (h: keyof typeof HELP) => void }) {
+/** Whoever proposed it (first, or in a re-vote) can change the source, as long as no vote on it is open. */
+function canEditSource(c: MapCauseway, uid: string) {
+  const first = (c as MapCauseway & { originalProposerUid?: string }).originalProposerUid;
+  return !!uid && (c.proposerUid === uid || first === uid) && ['accepted', 'fog', 'parked'].includes(c.status);
+}
+
+function EdgeDetails({ c, canEdit, onSave, poiName, onClose, onHelp }: { c: MapCauseway; canEdit: boolean; onSave: (e: Evidence) => Promise<boolean>; poiName: (id: string) => string; onClose: () => void; onHelp: (h: keyof typeof HELP) => void }) {
   const r = c.lastResult;
+  const [ev, setEv] = useState<Evidence | null>(null);
+  const [err, setErr] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const save = async () => {
+    if (!ev) return;
+    if (ev.kind === 'external' && !ev.link?.trim() && !ev.note?.trim()) { setErr('לראיה חיצונית צריך קישור או הערה קצרה.'); return; }
+    setSaving(true);
+    const ok = await onSave(cleanEvidence(ev));
+    setSaving(false);
+    if (ok) { setEv(null); setErr(''); setSaved(true); } else setErr('השמירה לא הצליחה. אפשר לנסות שוב.');
+  };
   return (
     <section className="card" style={{ gap: 6, fontSize: 13 }} aria-label="פרטי קשר סיבתי">
       <ProposalBlock c={c} poiName={poiName} title={`ההצעה של ${c.proposerName}`} />
+      {saved && !ev && <strong role="status" style={{ color: 'var(--ink)' }}>המקור עודכן.</strong>}
+      {canEdit && !ev && <button className="btn quiet" style={{ alignSelf: 'flex-start' }} onClick={() => { setSaved(false); setEv(c.proposerEvidence || { kind: 'personal' }); }}>עריכת המקור</button>}
+      {!canEdit && <span className="muted small">מי שהציע את הקשר יכול לערוך את המקור.</span>}
+      {canEdit && ev && <div role="group" aria-label="עריכת המקור" style={{ display: 'flex', flexDirection: 'column', gap: 6, borderBlock: '1px solid var(--divider)', padding: '8px 0' }}>
+        <span style={{ fontWeight: 600 }}>על מה זה מבוסס? <button className="link-btn" onClick={() => onHelp('evidence')} aria-label="על מה זה מבוסס?">?</button></span>
+        <EvidencePicker value={ev} onChange={(e) => { setEv(e); setErr(''); }} idp="edit" label="על מה זה מבוסס?" />
+        {err && <span className="error" role="alert">{err}</span>}
+        <div className="row"><button className="btn" disabled={saving} onClick={save}>שמירה</button><button className="link-btn" onClick={() => { setEv(null); setErr(''); }}>ביטול</button></div>
+        <span className="muted small">העריכה לא לוקחת תור.</span>
+      </div>}
       <span>מצב: {STATUS_HE[c.status]} {c.status === 'fog' && <button className="link-btn" onClick={() => onHelp('fog')} aria-label="מה זה ערפל?">?</button>}{c.status === 'parked' && <button className="link-btn" onClick={() => onHelp('parked')} aria-label="מה זה קשרים בהמתנה?">?</button>}</span>
       {r && <span>השתכנעתי: {r.yes} · לא השתכנעתי: {r.no} · עוד לא הכרעתי: {r.undecided}<br />ניסיון אישי: {r.personal} · ראיה חיצונית: {r.external}</span>}
       <span>{c.hasExternal ? 'קו עבה: יש ראיה חיצונית.' : 'קו רגיל: ניסיון אישי.'}</span>
