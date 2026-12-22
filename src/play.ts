@@ -17,7 +17,7 @@ export interface MapPoi {
 export interface MapCauseway {
   id: string; from: string; to: string; sign: Sign; why: string; proposerUid: string; proposerName: string;
   proposerEvidence: Evidence; status: 'listening' | 'voting' | 'accepted' | 'parked' | 'fog' | 'returning';
-  round: number; tally: Tally; lastResult?: { outcome: 'accepted' | 'parked' | 'fog'; yes: number; no: number; undecided: number; personal: number; external: number; at?: number };
+  round: number; tally: Tally; lastResult?: { outcome: 'accepted' | 'parked' | 'fog'; yes: number; no: number; undecided: number; personal: number; external: number; at?: number } | null;
   createdAt?: Timestamp;
   hasExternal: boolean; zoneCausewayId?: string | null; previousStatus?: string;
 }

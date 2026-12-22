@@ -19,7 +19,7 @@ import { groupTitle } from './Groups';
 import { groupScore, POINTS } from '../score';
 import { ScoreDialog } from '../ScoreParts';
 import { closeRename, PoiEditDialog, RenameCard, type PoiWithRename } from '../poiEdit';
-import { cleanEvidence, externalAfterEdit } from '../evidence';
+import { causewayEdit, claimChanged, cleanEvidence, type CausewayFields } from '../evidence';
 import { countHe, GOAL, pickSurprise, sessionRecap, teamGoal, type Recap } from '../game';
 
 type Panel =
@@ -361,15 +361,19 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     });
   });
 
-  /** The proposer updates what an existing causeway is based on. No turn and no new vote: the causeway itself doesn't change. */
-  const saveSource = async (cid: string, evidence: Evidence): Promise<boolean> => {
+  /** The proposer edits an existing causeway. No turn. A new claim (POIs or sign) goes back for a vote; the rest changes at once. */
+  const saveCauseway = async (cid: string, f: CausewayFields): Promise<boolean> => {
     try {
-      await runTransaction(db, async (tx) => {
+      const zoneId = await runTransaction(db, async (tx) => {
         const ref = doc(db, gPath, 'causeways', cid);
         const cur = (await tx.get(ref)).data() as MapCauseway | undefined;
-        if (!cur || !canEditSource(cur, uid)) throw new Error('not editable now');
-        tx.update(ref, { proposerEvidence: evidence, hasExternal: externalAfterEdit(cur, evidence) });
+        if (!cur || !canEditCauseway(cur, uid)) throw new Error('not editable now');
+        tx.update(ref, causewayEdit(cur, f));
+        return cur.zoneCausewayId || null;
       });
+      // keep the student's own copy in the Individual Zone in step (it exists only for whoever proposed it first)
+      if (zoneId && !demo && d.myCauseways.some((x) => x.id === zoneId))
+        updateDoc(doc(db, coursePath, 'zones', uid, 'causeways', zoneId), { from: { kind: 'map', id: f.from }, to: { kind: 'map', id: f.to }, sign: f.sign, why: f.why }).catch(() => {});
       return true;
     } catch (e) { console.error(e); return false; }
   };
@@ -524,7 +528,7 @@ export function MapPage({ demo = false, groupIdProp }: { demo?: boolean; groupId
     }
     if (panel.kind === 'edge') {
       const c = d.causeways.find((x) => x.id === panel.id);
-      if (c) return <EdgeDetails key={c.id} c={c} canEdit={canEditSource(c, uid)} onSave={(e) => saveSource(c.id, e)} poiName={poiName} onClose={() => setPanel({ kind: 'turn' })} onHelp={setHelp} />;
+      if (c) return <EdgeDetails key={c.id} c={c} canEdit={canEditCauseway(c, uid)} onSave={(f) => saveCauseway(c.id, f)} pois={d.pois} existing={d.causeways} poiName={poiName} onClose={() => setPanel({ kind: 'turn' })} onHelp={setHelp} />;
     }
     if (panel.kind === 'addPoi' && canAct) return (
       <section className="card" style={{ gap: 8, fontSize: 13 }}>
@@ -1057,87 +1061,92 @@ function VotePanel({ c, poiName, onVote, busy, onHelp, uid, gPath }: { c: MapCau
   );
 }
 
-function NewCausePanel({ pois, preset, onCancel, onSubmit, onHelp, busy, existing, loopCheck }: {
+function NewCausePanel({ pois, preset, edit, failed, onCancel, onSubmit, onHelp, busy, existing, loopCheck }: {
+  /** editing a causeway that already exists */
+  edit?: MapCauseway; failed?: boolean;
   pois: MapPoi[]; preset?: { from?: string; to?: string; sign?: Sign; why?: string; zoneId?: string }; onCancel: () => void; busy: boolean;
   onSubmit: (f: { from: string; to: string; sign: Sign; why: string; evidence: Evidence; zoneId?: string }) => void; onHelp: (h: keyof typeof HELP) => void;
   existing: MapCauseway[]; loopCheck: (f: string, t: string, s: Sign) => { ids: string[]; type: 'reinforcing' | 'balancing' } | null;
 }) {
-  const [from, setFrom] = useState(preset?.from || '');
-  const [to, setTo] = useState(preset?.to || '');
-  const [sign, setSign] = useState<Sign>(preset?.sign || '+');
-  const [why, setWhy] = useState(preset?.why || '');
-  const [ev, setEv] = useState<Evidence | null>(null);
+  const [from, setFrom] = useState(edit?.from || preset?.from || '');
+  const [to, setTo] = useState(edit?.to || preset?.to || '');
+  const [sign, setSign] = useState<Sign>(edit?.sign || preset?.sign || '+');
+  const [why, setWhy] = useState(edit?.why || preset?.why || '');
+  const [ev, setEv] = useState<Evidence | null>(edit?.proposerEvidence || null);
   const [err, setErr] = useState('');
   const sorted = [...pois].sort((a, b) => a.name.localeCompare(b.name, 'he'));
   const name = (id: string) => pois.find((p) => p.id === id)?.name || '';
-  const dup = from && to && existing.some((c) => c.from === from && c.to === to);
+  const same = from && to ? existing.find((c) => c.from === from && c.to === to) : undefined;
+  const dup = !!same;
+  // a parked causeway isn't drawn on the map: say where it is
+  const dupText = same?.status === 'parked' ? 'הקשר הזה כבר קיים, והוא בהמתנה. אפשר להחזיר אותו ב״הצבעה חוזרת״.' : 'הקשר הזה כבר במפה.';
+  const revote = !!edit && !!from && !!to && claimChanged(edit, { from, to, sign });
   const loop = from && to && from !== to ? loopCheck(from, to, sign) : null;
   const submit = () => {
     if (!from || !to || from === to) { setErr('קשר סיבתי מחבר שתי נקודות עניין שונות.'); return; }
-    if (dup) { setErr('הקשר הזה כבר במפה.'); return; }
+    if (dup) { setErr(dupText); return; }
     if (!ev) { setErr('חסר: על מה זה מבוסס.'); return; }
     if (ev.kind === 'external' && !ev.link?.trim() && !ev.note?.trim()) { setErr('לראיה חיצונית צריך קישור או הערה קצרה.'); return; }
     if (why.length > 140) { setErr('משפט אחד מספיק, עד 140 תווים.'); return; }
     setErr(''); onSubmit({ from, to, sign, why: why.trim(), evidence: cleanEvidence(ev), zoneId: preset?.zoneId });
   };
   return (
-    <section className="card" style={{ gap: 8, fontSize: 13 }} aria-label="קשר סיבתי חדש">
-      <strong style={{ fontSize: 15, color: 'var(--ink)' }}>קשר סיבתי חדש</strong>
+    <section className="card" style={{ gap: 8, fontSize: 13 }} aria-label={edit ? 'עריכת הקשר' : 'קשר סיבתי חדש'}>
+      <strong style={{ fontSize: 15, color: 'var(--ink)' }}>{edit ? 'עריכת הקשר' : 'קשר סיבתי חדש'}</strong>
       <label className="field" style={{ fontSize: 13 }}>מה משפיע?
-        <select value={from} onChange={(e) => setFrom(e.target.value)}><option value="">בחירה…</option>{sorted.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <select value={from} onChange={(e) => { setFrom(e.target.value); setErr(''); }}><option value="">בחירה…</option>{sorted.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
       <div role="group" aria-label="איך?" className="row" style={{ gap: 6 }}>
         <span style={{ fontWeight: 600 }}>איך?</span>
         <button type="button" className="chip" aria-pressed={sign === '+'} onClick={() => setSign('+')}>מגביר</button>
         <button type="button" className="chip" aria-pressed={sign === '-'} onClick={() => setSign('-')}>מחליש</button>
       </div>
       <label className="field" style={{ fontSize: 13 }}>על מה?
-        <select value={to} onChange={(e) => setTo(e.target.value)}><option value="">בחירה…</option>{sorted.filter((p) => p.id !== from).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <select value={to} onChange={(e) => { setTo(e.target.value); setErr(''); }}><option value="">בחירה…</option>{sorted.filter((p) => p.id !== from).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
       {from && to && <span aria-live="polite" className="row" style={{ gap: 6, fontWeight: 700, color: 'var(--ink)' }}><SignBadge sign={sign} /><span><Sentence from={name(from)} to={name(to)} sign={sign} /></span></span>}
-      {dup && <span className="error">הקשר הזה כבר במפה.</span>}
+      {dup && !err && <span className="error">{dupText}</span>}
+      {revote && !dup && <span role="status" style={{ background: 'var(--sand)', borderRadius: 4, padding: '6px 8px' }}>זה כבר קשר אחר, אז הוא חוזר להצבעה של הקבוצה.{edit.status === 'parked' ? '' : ' עד אז הוא מסומן במפה כערפל.'}</span>}
       {loop && <span style={{ color: 'var(--loop)', fontWeight: 700 }}>הקשר הזה סוגר לולאה {loopTypeHe(loop.type)} של {loop.ids.length} נקודות עניין. אחרי ההוספה אפשר לראות אותה במפה.</span>}
       <label className="field" style={{ fontSize: 13 }}>למה? (משפט אחד)<textarea dir="auto" rows={2} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
       <span style={{ fontWeight: 600 }}>על מה זה מבוסס? <button className="link-btn" onClick={() => onHelp('evidence')} aria-label="על מה זה מבוסס?">?</button></span>
       <EvidencePicker value={ev} onChange={(e) => { setEv(e); setErr(''); }} idp="new" label="על מה זה מבוסס?" />
+      {failed && !err && <span className="error" role="alert">השמירה לא הצליחה. אפשר לנסות שוב.</span>}
       {err && <span className="error" role="alert">{err}</span>}
-      <div className="row"><button className="btn" disabled={busy} onClick={submit}>הוספה למפה</button><button className="link-btn" onClick={onCancel}>ביטול</button></div>
+      <div className="row"><button className="btn" disabled={busy} onClick={submit}>{edit ? 'שמירה' : 'הוספה למפה'}</button><button className="link-btn" onClick={onCancel}>ביטול</button></div>
+      {edit && <span className="muted small">העריכה לא לוקחת תור.</span>}
       <HelpLink id="causeway">מה זה קשר סיבתי טוב?</HelpLink>
     </section>
   );
 }
 
-/** Whoever proposed it (first, or in a re-vote) can change the source, as long as no vote on it is open. */
-function canEditSource(c: MapCauseway, uid: string) {
+/** Whoever proposed it (first, or in a re-vote) can edit it, as long as no vote on it is open. */
+function canEditCauseway(c: MapCauseway, uid: string) {
   const first = (c as MapCauseway & { originalProposerUid?: string }).originalProposerUid;
   return !!uid && (c.proposerUid === uid || first === uid) && ['accepted', 'fog', 'parked'].includes(c.status);
 }
 
-function EdgeDetails({ c, canEdit, onSave, poiName, onClose, onHelp }: { c: MapCauseway; canEdit: boolean; onSave: (e: Evidence) => Promise<boolean>; poiName: (id: string) => string; onClose: () => void; onHelp: (h: keyof typeof HELP) => void }) {
+function EdgeDetails({ c, canEdit, onSave, pois, existing, poiName, onClose, onHelp }: { c: MapCauseway; canEdit: boolean; onSave: (f: CausewayFields) => Promise<boolean>;
+  pois: MapPoi[]; existing: MapCauseway[]; poiName: (id: string) => string; onClose: () => void; onHelp: (h: keyof typeof HELP) => void }) {
   const r = c.lastResult;
-  const [ev, setEv] = useState<Evidence | null>(null);
-  const [err, setErr] = useState('');
+  const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const save = async () => {
-    if (!ev) return;
-    if (ev.kind === 'external' && !ev.link?.trim() && !ev.note?.trim()) { setErr('לראיה חיצונית צריך קישור או הערה קצרה.'); return; }
-    setSaving(true);
-    const ok = await onSave(cleanEvidence(ev));
-    setSaving(false);
-    if (ok) { setEv(null); setErr(''); setSaved(true); } else setErr('השמירה לא הצליחה. אפשר לנסות שוב.');
-  };
+  const [failed, setFailed] = useState(false);
+  const [saved, setSaved] = useState('');
+  if (editing && canEdit) return (
+    <NewCausePanel edit={c} failed={failed} pois={pois} busy={saving} existing={existing.filter((x) => x.id !== c.id)} loopCheck={() => null} onHelp={onHelp} onCancel={() => setEditing(false)}
+      onSubmit={async (f) => {
+        const revote = claimChanged(c, f);
+        setSaving(true); setFailed(false);
+        const ok = await onSave(f);
+        setSaving(false);
+        if (ok) { setSaved(revote ? 'השינוי נשמר. הקשר מחכה להצבעה חוזרת.' : 'השינוי נשמר.'); setEditing(false); } else setFailed(true);
+      }} />
+  );
   return (
     <section className="card" style={{ gap: 6, fontSize: 13 }} aria-label="פרטי קשר סיבתי">
       <ProposalBlock c={c} poiName={poiName} title={`ההצעה של ${c.proposerName}`} />
-      {saved && !ev && <strong role="status" style={{ color: 'var(--ink)' }}>המקור עודכן.</strong>}
-      {canEdit && !ev && <button className="btn quiet" style={{ alignSelf: 'flex-start' }} onClick={() => { setSaved(false); setEv(c.proposerEvidence || { kind: 'personal' }); }}>עריכת המקור</button>}
-      {!canEdit && <span className="muted small">מי שהציע את הקשר יכול לערוך את המקור.</span>}
-      {canEdit && ev && <div role="group" aria-label="עריכת המקור" style={{ display: 'flex', flexDirection: 'column', gap: 6, borderBlock: '1px solid var(--divider)', padding: '8px 0' }}>
-        <span style={{ fontWeight: 600 }}>על מה זה מבוסס? <button className="link-btn" onClick={() => onHelp('evidence')} aria-label="על מה זה מבוסס?">?</button></span>
-        <EvidencePicker value={ev} onChange={(e) => { setEv(e); setErr(''); }} idp="edit" label="על מה זה מבוסס?" />
-        {err && <span className="error" role="alert">{err}</span>}
-        <div className="row"><button className="btn" disabled={saving} onClick={save}>שמירה</button><button className="link-btn" onClick={() => { setEv(null); setErr(''); }}>ביטול</button></div>
-        <span className="muted small">העריכה לא לוקחת תור.</span>
-      </div>}
+      {saved && <strong role="status" style={{ color: 'var(--ink)' }}>{saved}</strong>}
+      {canEdit ? <button className="btn quiet" style={{ alignSelf: 'flex-start' }} onClick={() => { setSaved(''); setFailed(false); setEditing(true); }}>עריכת הקשר</button>
+        : <span className="muted small">מי שהציע את הקשר יכול לערוך אותו.</span>}
       <span>מצב: {STATUS_HE[c.status]} {c.status === 'fog' && <button className="link-btn" onClick={() => onHelp('fog')} aria-label="מה זה ערפל?">?</button>}{c.status === 'parked' && <button className="link-btn" onClick={() => onHelp('parked')} aria-label="מה זה קשרים בהמתנה?">?</button>}</span>
       {r && <span>השתכנעתי: {r.yes} · לא השתכנעתי: {r.no} · עוד לא הכרעתי: {r.undecided}<br />ניסיון אישי: {r.personal} · ראיה חיצונית: {r.external}</span>}
       <span>{c.hasExternal ? 'קו עבה: יש ראיה חיצונית.' : 'קו רגיל: ניסיון אישי.'}</span>

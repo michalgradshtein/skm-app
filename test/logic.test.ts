@@ -1,5 +1,5 @@
 // Logic tests (not shipped): vote rule, loop finder, gold star. Run: npm run test:logic
-import { externalAfterEdit, fixLink } from '../src/evidence.ts';
+import { causewayEdit, externalAfterEdit, fixLink } from '../src/evidence.ts';
 import { decide } from '../src/discussion.ts';
 import { findLoops, starred, loopClosedBy } from '../src/graph.ts';
 import { groupScore, rankOf } from '../src/score.ts';
@@ -117,5 +117,12 @@ console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
   is(fixLink(' www.hbr.org/a?b=1 '), 'https://www.hbr.org/a?b=1', 'link without https');
   is(fixLink('https://hbr.org'), 'https://hbr.org', 'full link');
   is(fixLink('Edmondson, 1999'), 'Edmondson, 1999', 'a reference');
-  console.log('source edit: ok');
+  const base = { from: 'a', to: 'b', sign: '+', status: 'accepted', hasExternal: true, proposerEvidence: per, lastResult: { external: 1 } };
+  const F = { from: 'a', to: 'b', sign: '+' as const, why: 'x', evidence: per };
+  const w = causewayEdit(base, F) as Record<string, unknown>;
+  is('status' in w, false, 'why only: status stays'); is('lastResult' in w, false, 'why only: vote stays'); is(w.hasExternal, true, 'why only: thick stays');
+  const g = causewayEdit(base, { ...F, sign: '-' }) as Record<string, unknown>;
+  is(g.status, 'fog', 'new sign: fog'); is(g.lastResult, null, 'new sign: old vote gone'); is(g.hasExternal, false, 'new sign: old voters evidence gone');
+  is((causewayEdit({ ...base, status: 'parked' }, { ...F, to: 'c' }) as Record<string, unknown>).status, 'parked', 'parked stays parked');
+  console.log('causeway edit: ok');
 }
