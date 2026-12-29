@@ -29,7 +29,7 @@ export function Admin() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [topic, setTopic] = useState(DEFAULT_TOPIC);
-  const [expiry, setExpiry] = useState('2027-01-10');
+  const [expiry, setExpiry] = useState('2027-01-20');
   const [copied, setCopied] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [moving, setMoving] = useState<Member | null>(null);
