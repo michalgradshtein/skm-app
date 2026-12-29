@@ -177,3 +177,14 @@ export const round1 = (x: number | null) => (x === null ? '' : (Math.round(x * 1
 /** a team other than mine is open for feedback, and the deadline hasn't passed */
 export const feedbackWaits = (course: (NonNullable<HasDeadline> & { feedbackOpen?: string[] }) | null | undefined, own: string | null | undefined) =>
   (course?.feedbackOpen || []).some((g) => g !== own) && !feedbackClosed(course as HasDeadline);
+
+/** The final presentations in order, by group number (Michal, Dec 29, 2026). A team that isn't here goes last. */
+export const PRESENTATIONS: { title: string; groups: number[]; times?: string[] }[] = [
+  { title: 'יום שלישי, 29 בדצמבר', groups: [12, 11, 8, 7, 6], times: ['20:05', '20:20', '20:35', '20:50', '21:05'] },
+  { title: 'יום שלישי, 5 בינואר', groups: [3, 5, 4, 9] },
+];
+const PRESENT_ORDER = PRESENTATIONS.flatMap((d) => d.groups);
+export const presentRank = (n: number) => { const i = PRESENT_ORDER.indexOf(n); return i < 0 ? PRESENT_ORDER.length + n : i; };
+/** the day's heading above its first team in the list, and the team's time */
+export const presentDay = (n: number) => PRESENTATIONS.findIndex((d) => d.groups.includes(n));
+export const presentTime = (n: number) => { const d = PRESENTATIONS[presentDay(n)]; return d?.times?.[d.groups.indexOf(n)] || ''; };

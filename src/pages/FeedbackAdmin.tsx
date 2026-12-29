@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useLocation } from 'react-router-dom';
 import { collection, doc, onSnapshot, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { db, COURSE_ID, INSTRUCTOR_EMAIL } from '../firebase';
@@ -7,7 +7,7 @@ import { sentenceText, TopBar } from '../ui';
 import { groupTitle } from './Groups';
 import { rosterNames } from './Feedback';
 import type { Group, Member } from '../types';
-import { FEEDBACK_PARTS, PEER_SHARE, SOURCE_HE, addAnswered, addLink, deadlineMs, deadlineText, feedbackClosed, givingGrade, givingPoints, meetAnswered, partMeans, readMaps, round1, teamResult, validScores, type Rating, type TeamResult } from '../feedback';
+import { FEEDBACK_PARTS, PEER_SHARE, SOURCE_HE, addAnswered, addLink, deadlineMs, deadlineText, feedbackClosed, givingGrade, givingPoints, meetAnswered, partMeans, presentDay, presentRank, PRESENTATIONS, presentTime, readMaps, round1, teamResult, validScores, type Rating, type TeamResult } from '../feedback';
 import { AddText, MeetText } from '../FeedbackMaps';
 import { clearDraft, emptyScores, FeedbackForm, firstMissing, readDraft, scrollToItem, writeDraft } from '../FeedbackForm';
 
@@ -42,7 +42,7 @@ function useFeedbackData() {
   return { groups, members, ratings, drafts, mine, results, teamOf };
 }
 
-const teams = (groups: Group[]) => groups.filter((g) => !g.hidden && (g.memberCount || 0) > 0);
+const teams = (groups: Group[]) => groups.filter((g) => !g.hidden && (g.memberCount || 0) > 0).sort((a, b) => presentRank(a.number) - presentRank(b.number));
 
 function Status({ open }: { open: boolean }) {
   return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 12px', borderRadius: 999, fontSize: 13, fontWeight: 700,
@@ -128,12 +128,15 @@ export function FeedbackAdmin() {
         <section className="card" aria-labelledby="teams-h">
           <h2 id="teams-h">הצוותים</h2>
           {list.length === 0 && <p className="muted">עוד אין צוותים עם חברים.</p>}
-          {list.map((g) => {
+          {list.map((g, k) => {
+            const day = presentDay(g.number), time = presentTime(g.number);
             const isOpen = open.includes(g.id); const r = results[g.id];
             return (
-              <div key={g.id} className="fb-team" style={isOpen ? { boxShadow: '0 0 0 2px var(--plus)' } : undefined}>
+              <Fragment key={g.id}>
+              {(k === 0 || presentDay(list[k - 1].number) !== day) && <h3 style={{ margin: k ? '12px 0 0' : 0, fontSize: 17 }}>{PRESENTATIONS[day]?.title || 'עוד צוותים'}</h3>}
+              <div className="fb-team" style={isOpen ? { boxShadow: '0 0 0 2px var(--plus)' } : undefined}>
                 <div style={{ flex: 1, minWidth: 220 }}>
-                  <h3 style={{ margin: 0 }}>{groupTitle(g)} <Status open={isOpen} /></h3>
+                  <h3 style={{ margin: 0 }}>{time && <span style={{ color: 'var(--action)' }}>{time} · </span>}{groupTitle(g)} <Status open={isOpen} /></h3>
                   <p className="muted small" style={{ margin: '2px 0 0' }}><bdi>{rosterNames(g).join(', ')}</bdi></p>
                   <p className="small" style={{ margin: '4px 0 0' }}>{r.count === 0 ? 'עוד אין משובים' : r.count === 1 ? 'הוגש משוב אחד' : `הוגשו ${r.count} משובים`}{(drafts[g.id] || []).length > 0 && ` · ${drafts[g.id].length} בטיוטה`} · {mine[g.id] ? <span style={{ color: 'var(--plus)', fontWeight: 700 }}>הציון שלך נשמר</span> : 'הציון שלך: עוד לא'}</p>
                 </div>
@@ -144,6 +147,7 @@ export function FeedbackAdmin() {
                   <Link className="btn quiet" to={`/admin/feedback/${g.id}`}>הציון שלי והפירוט</Link>
                 </div>
               </div>
+              </Fragment>
             );
           })}
         </section>
