@@ -7,7 +7,7 @@ import { MapCanvas, type MapCanvasHandle } from './MapCanvas';
 import { starred as starOf, type GEdge } from './graph';
 import { Sentence } from './ui';
 import { LIMITS } from './types';
-import { addParts, meetParts, type MapAnswers } from './feedback';
+import { addLink, addAnswered, addParts, meetAnswered, meetParts, type MapAnswers } from './feedback';
 
 export interface TeamMap { pois: MapPoi[]; causeways: MapCauseway[]; state: 'loading' | 'ready' | 'blocked' }
 /** a team's map for reading only: its POIs and causeways, nothing about turns or votes */
@@ -78,11 +78,14 @@ function ReadMap({ map }: { map: TeamMap }) {
   );
 }
 
-function Parts({ parts }: { parts: { label: string; done: boolean }[] }) {
+function Parts({ parts, counts, need }: { parts: { label: string; done: boolean }[]; counts: boolean; need: string }) {
   return (
+    <div className={counts ? 'fb-counts yes' : 'fb-counts'} aria-live="polite">
+    <strong>{counts ? 'התשובה נספרת' : need}</strong>
     <ul className="fb-parts" aria-label="מה כבר מולא">
       {parts.map((p) => <li key={p.label} className={p.done ? 'done' : ''}><span aria-hidden="true">{p.done ? '✓' : '○'}</span>{p.label}<span className="sr-only">{p.done ? ', מולא' : ', עוד לא'}</span></li>)}
     </ul>
+    </div>
   );
 }
 
@@ -92,6 +95,15 @@ function PoiSelect({ label, value, pois, onChange }: { label: string; value: str
   return names.length === 0
     ? <label className="field">{label}<input dir="auto" maxLength={LIMITS.name} value={value} onChange={(e) => onChange(e.target.value)} /></label>
     : <label className="field">{label}<select value={value} onChange={(e) => onChange(e.target.value)}><option value="">בחירה מהרשימה</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>;
+}
+
+function SignPick({ m, set }: { m: MapAnswers; set: (x: Partial<MapAnswers>) => void }) {
+  return (
+    <div className="row" role="group" aria-label="סוג הקשר">
+      <button type="button" className="chip up" aria-pressed={m.linkSign === '+'} onClick={() => set({ linkSign: '+' })}>מגביר</button>
+      <button type="button" className="chip down" aria-pressed={m.linkSign === '-'} onClick={() => set({ linkSign: '-' })}>מחליש</button>
+    </div>
+  );
 }
 
 /** The two open questions about the maps. A student with no team answers only the second. */
@@ -105,6 +117,7 @@ export function MapQuestions({ value: m, onChange, theirs, ours }: { value: MapA
         <div className="fb-item">
           <h4 className="fb-q">איפה המפות נפגשות?</h4>
           <p className="muted">מחפשים נקודת עניין שיש בשתי המפות, אולי בשם אחר. לא מצאת? גם זו תשובה טובה: איפה הן היו יכולות להיפגש?</p>
+          <details><summary className="small">דוגמה</summary><p className="small" style={{ marginTop: 6 }}>במפה שלנו: עומס. במפה שלהם: לחץ בזמן. הסבר: בשני המקרים אנשים מרגישים שאין להם זמן לחשוב.</p></details>
           <div className="row" role="radiogroup" aria-label="האם המפות נפגשות?">
             {([['yes', 'הן נפגשות'], ['no', 'הן עוד לא נפגשות']] as const).map(([v, t]) => (
               <button type="button" key={v} role="radio" aria-checked={m.meet === v} aria-pressed={m.meet === v} className="chip" onClick={() => set({ meet: v })}>{t}</button>))}
@@ -114,30 +127,42 @@ export function MapQuestions({ value: m, onChange, theirs, ours }: { value: MapA
             <PoiSelect label={m.meet === 'yes' ? 'הנקודה במפה שלהם' : 'הנקודה במפה שלהם שהיא תתחבר אליה'} value={m.theirPoi} pois={theirs.pois} onChange={(v) => set({ theirPoi: v })} />
             <label className="field">{m.meet === 'yes' ? 'למה זו אותה נקודה?' : 'איך הן היו מתחברות, ולמה?'}
               <textarea dir="auto" rows={3} maxLength={600} value={m.meetWhy} onChange={(e) => set({ meetWhy: e.target.value })} /></label>
-            <Parts parts={meetParts(m)} />
+            <Parts parts={meetParts(m)} counts={meetAnswered(m)} need="כדי שהתשובה תיספר: נקודה מכל מפה, או נקודה אחת עם הסבר" />
           </>}
         </div>
       )}
       <div className="fb-item">
         <h4 className="fb-q">מה יכול להעשיר את המפה שלהם?</h4>
-        <p className="muted">נקודת עניין אחת שכדאי להוסיף, והקשר שלה למפה.</p>
-        <details><summary className="small">דוגמה</summary><p className="small" style={{ marginTop: 6 }}>נקודת עניין: מספר ההודעות ביום. מדידה: ספירה במערכת ההודעות. קשר: כש־מספר ההודעות ביום עולה, יש ירידה ב־זמן לשיחה. הסבר: כשעסוקים בלענות, נשאר פחות זמן לדבר.</p></details>
-        <label className="field">נקודת עניין<input dir="auto" maxLength={LIMITS.name} value={m.addPoi} onChange={(e) => set({ addPoi: e.target.value })} /><span className="hint">משהו שיכול לעלות או לרדת.</span></label>
-        <label className="field">איך מודדים אותה?<input dir="auto" maxLength={LIMITS.sentence} value={m.addMeasure} onChange={(e) => set({ addMeasure: e.target.value })} /></label>
-        <fieldset className="fb-link"><legend>הקשר שלה למפה</legend>
-          <div className="row">
-            <button type="button" className="chip" aria-pressed={m.linkDir === 'out'} onClick={() => set({ linkDir: 'out' })}>היא משפיעה על</button>
-            <button type="button" className="chip" aria-pressed={m.linkDir === 'in'} onClick={() => set({ linkDir: 'in' })}>היא מושפעת מ</button>
-          </div>
-          <PoiSelect label="נקודה במפה שלהם" value={m.linkPoi} pois={theirs.pois} onChange={(v) => set({ linkPoi: v })} />
-          <div className="row">
-            <button type="button" className="chip up" aria-pressed={m.linkSign === '+'} onClick={() => set({ linkSign: '+' })}>מגביר</button>
-            <button type="button" className="chip down" aria-pressed={m.linkSign === '-'} onClick={() => set({ linkSign: '-' })}>מחליש</button>
-          </div>
-          {a && b && <p className="fb-sentence" aria-live="polite"><Sentence from={a} to={b} sign={m.linkSign} /></p>}
-        </fieldset>
-        <label className="field">למה?<textarea dir="auto" rows={3} maxLength={600} value={m.addWhy} onChange={(e) => set({ addWhy: e.target.value })} /></label>
-        <Parts parts={addParts(m)} />
+        <p className="muted">מספיק דבר אחד: נקודת עניין חדשה עם הסבר או מדידה, או קשר חדש.</p>
+        <div className="row" role="radiogroup" aria-label="מה להוסיף?">
+          {([['poi', 'נקודת עניין חדשה'], ['link', 'קשר חדש']] as const).map(([v, t]) => (
+            <button type="button" key={v} role="radio" aria-checked={m.addKind === v} aria-pressed={m.addKind === v} className="chip" onClick={() => { if (v !== m.addKind) set({ addKind: v, linkFrom: '', linkPoi: '' }); }}>{t}</button>))}
+        </div>
+        {m.addKind === 'poi' ? <>
+          <details><summary className="small">דוגמה</summary><p className="small" style={{ marginTop: 6 }}>נקודת עניין: מספר ההודעות ביום. הסבר: כשעסוקים בלענות, נשאר פחות זמן לדבר. מדידה: ספירה במערכת ההודעות.</p></details>
+          <label className="field">נקודת עניין<input dir="auto" maxLength={LIMITS.name} value={m.addPoi} onChange={(e) => set({ addPoi: e.target.value })} /><span className="hint">משהו שיכול לעלות או לרדת.</span></label>
+          <label className="field">למה כדאי להוסיף אותה?<textarea dir="auto" rows={3} maxLength={600} value={m.addWhy} onChange={(e) => set({ addWhy: e.target.value })} /></label>
+          <label className="field">איך מודדים אותה?<input dir="auto" maxLength={LIMITS.sentence} value={m.addMeasure} onChange={(e) => set({ addMeasure: e.target.value })} /></label>
+          <details className="fb-more" open={!!m.linkPoi || undefined}><summary>לחבר אותה למפה (רשות)</summary>
+            <div className="fb-link">
+              <div className="row">
+                <button type="button" className="chip" aria-pressed={m.linkDir === 'out'} onClick={() => set({ linkDir: 'out' })}>היא משפיעה על</button>
+                <button type="button" className="chip" aria-pressed={m.linkDir === 'in'} onClick={() => set({ linkDir: 'in' })}>היא מושפעת מ</button>
+              </div>
+              <PoiSelect label="נקודה במפה שלהם" value={m.linkPoi} pois={theirs.pois} onChange={(v) => set({ linkPoi: v })} />
+              <SignPick m={m} set={set} />
+              {a && b && <p className="fb-sentence" aria-live="polite"><Sentence from={a} to={b} sign={m.linkSign} /></p>}
+            </div>
+          </details>
+        </> : <>
+          <details><summary className="small">דוגמה</summary><p className="small" style={{ marginTop: 6 }}>כש־מספר ההודעות ביום עולה, יש ירידה ב־זמן לשיחה.</p></details>
+          <PoiSelect label="כשהנקודה הזו עולה" value={m.linkFrom} pois={theirs.pois} onChange={(v) => set({ linkFrom: v })} />
+          <SignPick m={m} set={set} />
+          <PoiSelect label="מה קורה לנקודה הזו?" value={m.linkPoi} pois={theirs.pois} onChange={(v) => set({ linkPoi: v })} />
+          {m.linkFrom && m.linkPoi && (m.linkFrom === m.linkPoi ? <p className="error">צריך שתי נקודות שונות.</p> : <p className="fb-sentence" aria-live="polite"><Sentence from={m.linkFrom} to={m.linkPoi} sign={m.linkSign} /></p>)}
+          <label className="field">למה? (רשות)<textarea dir="auto" rows={3} maxLength={600} value={m.addWhy} onChange={(e) => set({ addWhy: e.target.value })} /></label>
+        </>}
+        <Parts parts={addParts(m)} counts={addAnswered(m)} need={m.addKind === 'poi' ? 'כדי שהתשובה תיספר: נקודת עניין, ועוד הסבר, מדידה או קשר' : 'כדי שהתשובה תיספר: שתי נקודות'} />
       </div>
     </section>
   );
@@ -154,10 +179,12 @@ export function MeetText({ m }: { m: MapAnswers }) {
     {m.meetWhy && <span dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{m.meetWhy}</span>}</>}</div>;
 }
 export function AddText({ m }: { m: MapAnswers }) {
-  const any = m.addPoi || m.addMeasure || m.linkPoi || m.addWhy; const x = m.addPoi.trim() || 'הנקודה החדשה';
+  const x = m.addPoi.trim() || 'הנקודה החדשה'; const poi = m.addKind === 'poi';
+  const [from, to] = addLink(m, x);
+  const any = m.addWhy || m.linkPoi || (poi ? m.addPoi || m.addMeasure : m.linkFrom);
   return <div className="fb-answer"><strong>מה יכול להעשיר את המפה</strong>{!any ? <span className="muted">אין תשובה</span> : <>
-    {m.addPoi && <span>להוסיף: <bdi>{m.addPoi}</bdi></span>}
-    {m.addMeasure && <span>מדידה: <bdi>{m.addMeasure}</bdi></span>}
-    {m.linkPoi && <span><Sentence from={m.linkDir === 'out' ? x : m.linkPoi} to={m.linkDir === 'out' ? m.linkPoi : x} sign={m.linkSign} /></span>}
-    {m.addWhy && <span dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{m.addWhy}</span>}</>}</div>;
+    {poi && m.addPoi && <span>להוסיף: <bdi>{m.addPoi}</bdi></span>}
+    {m.addWhy && <span dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{m.addWhy}</span>}
+    {poi && m.addMeasure && <span>מדידה: <bdi>{m.addMeasure}</bdi></span>}
+    {from && to && <span>קשר: <Sentence from={from} to={to} sign={m.linkSign} /></span>}</>}</div>;
 }

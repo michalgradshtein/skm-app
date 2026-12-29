@@ -7,7 +7,7 @@ import { sentenceText, TopBar } from '../ui';
 import { groupTitle } from './Groups';
 import { rosterNames } from './Feedback';
 import type { Group, Member } from '../types';
-import { FEEDBACK_PARTS, PEER_SHARE, addAnswered, deadlineMs, deadlineText, feedbackClosed, givingGrade, givingPoints, meetAnswered, partMeans, readMaps, round1, teamResult, validScores, type Rating, type TeamResult } from '../feedback';
+import { FEEDBACK_PARTS, PEER_SHARE, addAnswered, addLink, deadlineMs, deadlineText, feedbackClosed, givingGrade, givingPoints, meetAnswered, partMeans, readMaps, round1, teamResult, validScores, type Rating, type TeamResult } from '../feedback';
 import { AddText, MeetText } from '../FeedbackMaps';
 import { clearDraft, emptyScores, FeedbackForm, firstMissing, readDraft, scrollToItem, writeDraft } from '../FeedbackForm';
 
@@ -99,9 +99,9 @@ export function FeedbackAdmin() {
   ]);
   const mapsCsv = () => download('חיבורים-בין-מפות.csv', [
     ['הצוות שהציג', 'מי כתב', 'הצוות של הכותב', 'המפות נפגשות?', 'נקודה במפה שלנו', 'נקודה במפה שלהם', 'הסבר', 'נקודה להוספה', 'מדידה', 'הקשר', 'למה'],
-    ...list.flatMap((g) => (ratings[g.id] || []).map((r) => { const m = readMaps(r.maps); const x = m.addPoi || 'הנקודה החדשה';
-      return [groupTitle(g), r.raterName || '', title(r.raterGroupId || null) || 'בלי צוות', m.meet === 'yes' ? 'כן' : m.meet === 'no' ? 'עוד לא' : '', m.ownPoi, m.theirPoi, m.meetWhy, m.addPoi, m.addMeasure,
-        m.linkPoi ? sentenceText(m.linkDir === 'out' ? x : m.linkPoi, m.linkDir === 'out' ? m.linkPoi : x, m.linkSign) : '', m.addWhy]; })),
+    ...list.flatMap((g) => (ratings[g.id] || []).map((r) => { const m = readMaps(r.maps); const [from, to] = addLink(m); const poi = m.addKind === 'poi';
+      return [groupTitle(g), r.raterName || '', title(r.raterGroupId || null) || 'בלי צוות', m.meet === 'yes' ? 'כן' : m.meet === 'no' ? 'עוד לא' : '', m.ownPoi, m.theirPoi, m.meetWhy, poi ? m.addPoi : '', poi ? m.addMeasure : '',
+        from && to ? sentenceText(from, to, m.linkSign) : '', m.addWhy]; })),
   ]);
   const notesCsv = () => download('הערות-עמיתים.csv', [
     ['צוות', 'מי כתב', 'הצוות של הכותב', 'הערה'],
@@ -288,7 +288,7 @@ export function FeedbackTeam() {
 
         <section className="card" aria-labelledby="maps-h">
           <h2 id="maps-h">התשובות על המפות</h2>
-          <p className="muted small">תשובה נספרת לבד כשיש בה לפחות חלק אחד. אם היא ריקה מתוכן, אפשר לסמן שהיא לא נספרת, והציון של מי שכתב מתעדכן.</p>
+          <p className="muted small">תשובה נספרת לבד כשיש בה נקודת עניין עם הסבר או מדידה, או קשר. אם היא ריקה מתוכן, אפשר לסמן שהיא לא נספרת, והציון של מי שכתב מתעדכן.</p>
           {rs.length === 0 ? <p className="muted">עוד אין תשובות.</p> : <ul className="fb-notes">{rs.map((x) => { const m = readMaps(x.maps); return (
             <li key={x.uid}>
               <div className="row between"><strong>{x.raterName || 'סטודנט'} · {teamTitle(teamOf(x.uid) ?? x.raterGroupId)}</strong><button className="link-btn" onClick={() => giveBack(x)}>החזרה לעריכה</button></div>

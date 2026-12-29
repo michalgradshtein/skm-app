@@ -12,7 +12,7 @@ window.__seedFeedback = function () {
   Object.assign(D[C], { feedbackOpen: ['g3', 'g2'], feedbackOpened: ['g3', 'g2'], feedbackNow: { id: 'g2', at: now }, feedbackDeadline: ts(Date.parse('2027-01-20T09:00:00+02:00')) });
   const maps = { meet: 'no', ownPoi: 'הקשבה', theirPoi: 'ביטחון פסיכולוגי', meetWhy: 'כשמקשיבים לי, קל לי יותר להגיד מה אני חושבת.', addPoi: 'זמן להכנת המשוב', addMeasure: 'דקות לכל משוב', linkDir: 'out', linkPoi: 'דיוק המשוב', linkSign: '+', addWhy: 'כשיש זמן, לא מסתפקים בניסוח הראשון.' };
   D[`${C}/feedback/g3/ratings/v1`] = { scores: [5, 4, 4, 4, 5, 4, 4, 3, 4, 5, 5], note: 'הדוגמאות מהעבודה היו חזקות.', maps, raterName: 'דנה לוי', raterGroupId: 'g2', submittedAt: ts(now) };
-  D[`${C}/feedback/g3/ratings/v2`] = { scores: [4, 4, 3, 4, 4, 4, 3, 3, 3, 4, 4], note: '', maps: { ...maps, meet: '', ownPoi: '', theirPoi: '', meetWhy: '', addPoi: 'כן', addMeasure: '', linkPoi: '', addWhy: '' }, raterName: 'עומר כהן', raterGroupId: 'g2', submittedAt: ts(now) };
+  D[`${C}/feedback/g3/ratings/v2`] = { scores: [4, 4, 3, 4, 4, 4, 3, 3, 3, 4, 4], note: '', maps: { ...maps, meet: '', ownPoi: '', theirPoi: '', meetWhy: '', addPoi: 'כן', addMeasure: 'כן', linkPoi: '', addWhy: '' }, raterName: 'עומר כהן', raterGroupId: 'g2', submittedAt: ts(now) };
   D[`${C}/feedback/g2/drafts/w1`] = { scores: [4, 5, null, null, null, null, null, null, null, null, null], note: '', maps: {}, updatedAt: ts(now) };
   localStorage.setItem('skm-mockdb', JSON.stringify(db));
   const U = JSON.parse(localStorage.getItem('skm-mockusers')); for (const [id, [n]] of Object.entries(P)) U[id] = { email: `${id}@test.example`, displayName: n }; localStorage.setItem('skm-mockusers', JSON.stringify(U));
