@@ -22,7 +22,7 @@ with sync_playwright() as p:
     s.wait_for_timeout(1200); ok('draft saved', s.get_by_text('הטיוטה נשמרה').count()==1)
     s.screenshot(path=O+'/2_form_top.png')
     s2=pg('u1','/feedback/g2'); ok('continues on another device', s2.locator('.fb-opt.on').count()==11); s2.close()
-    s.get_by_role('radio',name='הן נפגשות',exact=True).click(); s.get_by_label('הנקודה במפה שלנו').select_option('אמון בצוות'); s.get_by_label('הנקודה במפה שלהם').select_option('אמון')
+    s.get_by_role('radio',name='הן נפגשות',exact=True).click(); ok('both maps shown, with team names', s.locator('.fb-mini').count()==2 and s.get_by_text('המפה של המתווכים').count()>=1 and s.get_by_text('המפה של גשרים').count()>=1); s.locator('.fb-item select').nth(0).select_option('אמון בצוות'); s.locator('.fb-item select').nth(1).select_option('אמון')
     s.get_by_label('למה זו אותה נקודה?').fill('בשתי המפות זה האמון בין האנשים שעובדים יחד.')
     s.locator('.fb-q').first.scroll_into_view_if_needed(); s.evaluate("document.querySelector('#fb-maps').scrollIntoView()"); s.wait_for_timeout(300); s.screenshot(path=O+'/3_meet.png')
     s.get_by_text('הגשת המשוב',exact=True).click(); s.wait_for_timeout(300); s.screenshot(path=O+'/5_confirm.png'); ok('says what is missing, 70 points', s.get_by_text('70 מתוך 100').count()==1 and s.get_by_text('מה יכול להעשיר את המפה" (30').count()==1)

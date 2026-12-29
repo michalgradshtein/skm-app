@@ -8,7 +8,7 @@ import { groupTitle } from './Groups';
 import type { Group } from '../types';
 import { addAnswered, deadlineText, emptyMaps, feedbackClosed, FEEDBACK_PARTS, GIVING, givingGrade, givingPoints, meetAnswered, PART_RANGES, readMaps, round1, ITEM_COUNT, type MapAnswers, type Rating } from '../feedback';
 import { emptyScores, FeedbackForm, firstMissing, scrollToItem, useSlowNotice } from '../FeedbackForm';
-import { MapAnswersView, MapQuestions, MapViewer, useTeamMap } from '../FeedbackMaps';
+import { BothMaps, MapAnswersView, MapQuestions, MapViewer, useTeamMap } from '../FeedbackMaps';
 
 export const rosterNames = (g: Group) => Object.values(g.roster || {}).sort((a, b) => a.localeCompare(b, 'he'));
 /** a team counts as "presenting now" for this long after it was opened */
@@ -16,6 +16,14 @@ const NOW_MS = 25 * 60 * 1000;
 
 interface Draft { scores: (number | null)[]; note: string; maps: MapAnswers; returned?: boolean }
 const refs = (gid: string, uid: string) => ({ rating: doc(db, coursePath, 'feedback', gid, 'ratings', uid), draft: doc(db, coursePath, 'feedback', gid, 'drafts', uid) });
+
+/** the maps sit beside the questions from this width (index.css) */
+function useWide() {
+  const q = '(min-width: 1080px)';
+  const [w, setW] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => { const m = window.matchMedia(q); const f = () => setW(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  return w;
+}
 
 function useGroups() {
   const [groups, setGroups] = useState<Group[] | null>(null);
@@ -128,7 +136,8 @@ function Submitted({ r, hasTeam }: { r: Rating; hasTeam: boolean }) {
 }
 
 function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterName: string; own: string | null }) {
-  const { course } = useSession();
+  const { course, group } = useSession();
+  const wide = useWide();
   const [d, setD] = useState<Draft>(() => ({ scores: emptyScores(), note: '', maps: emptyMaps() }));
   const [loaded, setLoaded] = useState(false);
   const [saveState, setSaveState] = useState<'' | 'saving' | 'saved' | 'failed'>('');
@@ -136,11 +145,12 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [mapOpen, setMapOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState<'theirs' | 'ours' | null>(null);
   const slow = useSlowNotice(busy);
-  const theirs = useTeamMap(team.id);
-  const oursMap = useTeamMap(own);
-  const ours = own ? oursMap : null;
+  const theirMap = useTeamMap(team.id);
+  const ownMap = useTeamMap(own);
+  const theirs = { map: theirMap, name: groupTitle(team) };
+  const ours = own && group ? { map: ownMap, name: groupTitle(group) } : null;
 
   // the draft lives in the account, so it continues on another device. Changes not saved yet win over what arrives.
   const latest = useRef(d); const dirty = useRef(false); const sent = useRef(false); const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -186,12 +196,11 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
     } catch { sent.current = false; dirty.current = true; setConfirm(false); setErr('המשוב לא הוגש. התשובות נשארו כאן. אפשר לבדוק את החיבור ולנסות שוב.'); setBusy(false); }
   };
   const closeConfirm = useCallback(() => setConfirm(false), []);
-  const closeMap = useCallback(() => setMapOpen(false), []);
+  const closeMap = useCallback(() => setMapOpen(null), []);
   const pts = givingPoints(d.maps, !!own);
   const lacks = [own && !meetAnswered(d.maps) && `"איפה המפות נפגשות" (${GIVING.meet} נקודות)`, !addAnswered(d.maps) && `"מה יכול להעשיר את המפה" (${own ? GIVING.add : GIVING.meet + GIVING.add} נקודות)`].filter(Boolean) as string[];
   if (!loaded) return <><TopBar /><main className="page"><p className="muted" role="status">טוען…</p></main></>;
   const names = rosterNames(team);
-  const viewer = <MapViewer theirs={theirs} ours={ours} theirTitle={`המפה של ${groupTitle(team)}`} />;
   return (
     <>
       <TopBar />
@@ -203,20 +212,20 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
           {d.returned && <p className="voice" role="status">המנחה החזירה את המשוב הזה לעריכה. אחרי התיקון צריך להגיש שוב.</p>}
           <FeedbackForm scores={d.scores} note={d.note} showMissing={showMissing} onScores={(scores) => change({ scores })} onNote={(note) => change({ note })}
             noteLabel="הערות לצוות: מה היה חזק, ומה נשאר לך פתוח">
-            <MapQuestions value={d.maps} onChange={(maps) => change({ maps })} theirs={theirs} ours={ours} />
+            <MapQuestions value={d.maps} onChange={(maps) => change({ maps })} theirs={theirs} ours={ours} onOpen={wide ? undefined : setMapOpen} />
           </FeedbackForm>
           <div className="fb-actions">
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <button className="btn" onClick={ask}>הגשת המשוב</button>
-              <button className="btn secondary fb-mapbtn" onClick={() => setMapOpen(true)}>המפה</button>
+              <button className="btn secondary fb-mapbtn" onClick={() => setMapOpen('theirs')}>המפות</button>
             </div>
             {err && <p className="error" role="alert">{err}</p>}
             <p className={saveState === 'failed' ? 'error' : 'muted small'} role="status">{saveState === 'saving' ? 'שומר טיוטה…' : saveState === 'saved' ? 'הטיוטה נשמרה' : saveState === 'failed' ? 'הטיוטה לא נשמרה. כדאי להשאיר את הדף פתוח ולבדוק את החיבור.' : 'הדירוג וההערות: רק המנחה רואה. התשובות על המפות יעברו גם לצוות, בלי שמות.'}</p>
           </div>
         </div>
-        <aside className="fb-side" aria-label="המפות">{viewer}</aside>
+        {wide && <aside className="fb-side" aria-label="המפות"><BothMaps theirs={theirs} ours={ours} /></aside>}
       </main>
-      {mapOpen && <div className="fb-full" role="dialog" aria-modal="true" aria-label="המפות"><div className="row between"><strong>{groupTitle(team)}</strong><button className="btn" autoFocus onClick={closeMap}>חזרה לשאלות</button></div>{viewer}</div>}
+      {mapOpen && <div className="fb-full" role="dialog" aria-modal="true" aria-label="המפות"><div className="row between"><strong>המפות</strong><button className="btn" autoFocus onClick={closeMap}>חזרה לשאלות</button></div><MapViewer theirs={theirs} ours={ours} start={mapOpen} /></div>}
       {confirm && (
         <Dialog title={`להגיש את המשוב ל${groupTitle(team)}?`} onClose={closeConfirm}>
           <p>הניקוד על המשוב הזה: <strong>{pts} מתוך 100</strong>.</p>

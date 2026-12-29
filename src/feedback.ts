@@ -137,8 +137,8 @@ const has = (x: string | undefined) => !!x?.trim();
 /** an explanation is a short sentence, not a word */
 const explains = (x: string | undefined) => (x?.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length ?? 0) >= 3;
 export const meetParts = (m: MapAnswers) => [
-  { label: 'נקודה מהמפה שלנו', done: has(m.ownPoi) },
-  { label: 'נקודה מהמפה שלהם', done: has(m.theirPoi) },
+  { label: 'נקודה מהמפה של הצוות שלך', done: has(m.ownPoi) },
+  { label: 'נקודה מהמפה של הצוות שהציג', done: has(m.theirPoi) },
   { label: 'הסבר', done: explains(m.meetWhy) },
 ];
 export const addParts = (m: MapAnswers) => m.addKind === 'link'

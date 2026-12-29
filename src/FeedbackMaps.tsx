@@ -26,20 +26,53 @@ export function useTeamMap(gid: string | null | undefined): TeamMap {
   return useMemo(() => ({ pois: pois || [], causeways: (causeways || []).filter((c) => c.status === 'accepted' || c.status === 'fog'), state: blocked ? 'blocked' : pois && causeways ? 'ready' : 'loading' }), [pois, causeways, blocked]);
 }
 
-/** The presenting team's map beside the questions, with a switch to the writer's own map. */
-export function MapViewer({ theirs, ours, theirTitle }: { theirs: TeamMap; ours: TeamMap | null; theirTitle: string }) {
-  const [which, setWhich] = useState<'theirs' | 'ours'>('theirs');
+/** a map with the name of the team it belongs to */
+export interface NamedMap { map: TeamMap; name: string }
+const roleOf = (which: 'theirs' | 'ours') => (which === 'theirs' ? 'הצוות שהציג' : 'הצוות שלך');
+const Waiting = ({ map }: { map: TeamMap }) => map.state === 'loading' ? <p className="muted" role="status">טוען את המפה…</p>
+  : map.state === 'blocked' ? <p className="muted">המפה לא נפתחת כרגע. אפשר לענות לפי ההצגה או ההקלטה.</p>
+  : <p className="muted">אין עדיין נקודות עניין במפה הזו.</p>;
+const canShow = (m: TeamMap) => m.state === 'ready' && m.pois.length > 0;
+
+/** Computer: both maps, one above the other, beside the questions. */
+export function BothMaps({ theirs, ours }: { theirs: NamedMap; ours: NamedMap | null }) {
+  return <>{([['theirs', theirs], ['ours', ours]] as const).map(([k, m]) => m && (
+    <section key={k} className="fb-map" aria-label={`המפה של ${m.name}`}>
+      <MapTitle which={k} name={m.name} />
+      {canShow(m.map) ? <ReadMap map={m.map} /> : <Waiting map={m.map} />}
+    </section>))}</>;
+}
+function MapTitle({ which, name }: { which: 'theirs' | 'ours'; name: string }) {
+  return <h4 className="fb-map-title"><span>המפה של <bdi>{name}</bdi></span><span className="muted">{roleOf(which)}</span></h4>;
+}
+
+/** Phone, full screen: one map at a time, with a switch by team name. */
+export function MapViewer({ theirs, ours, start }: { theirs: NamedMap; ours: NamedMap | null; start: 'theirs' | 'ours' }) {
+  const [which, setWhich] = useState(start);
   const m = which === 'ours' && ours ? ours : theirs;
   return (
     <div className="fb-map">
       <div className="row" role="group" aria-label="איזו מפה?">
-        <button type="button" className="chip" aria-pressed={which === 'theirs'} onClick={() => setWhich('theirs')}>{ours ? 'המפה שלהם' : theirTitle}</button>
-        {ours && <button type="button" className="chip" aria-pressed={which === 'ours'} onClick={() => setWhich('ours')}>המפה שלנו</button>}
+        <button type="button" className="chip" aria-pressed={m === theirs} onClick={() => setWhich('theirs')}>{theirs.name} · {roleOf('theirs')}</button>
+        {ours && <button type="button" className="chip" aria-pressed={m === ours} onClick={() => setWhich('ours')}>{ours.name} · {roleOf('ours')}</button>}
       </div>
-      {m.state === 'loading' ? <p className="muted" role="status">טוען את המפה…</p>
-        : m.state === 'blocked' ? <p className="muted">המפה לא נפתחת כרגע. אפשר לענות לפי ההצגה או ההקלטה.</p>
-        : m.pois.length === 0 ? <p className="muted">אין עדיין נקודות עניין במפה הזו.</p>
-        : <ReadMap key={which} map={m} />}
+      {canShow(m.map) ? <ReadMap key={which} map={m.map} /> : <Waiting map={m.map} />}
+    </div>
+  );
+}
+
+/** Phone, inside the questions: a picture of the map. It does not catch the finger, so the page still scrolls; a tap opens it large. */
+function MiniMap({ which, m, onOpen }: { which: 'theirs' | 'ours'; m: NamedMap; onOpen: (w: 'theirs' | 'ours') => void }) {
+  const pois = useMemo(() => m.map.pois.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y, dir: p.desiredDirection })), [m.map.pois]);
+  const edges = useMemo(() => m.map.causeways.map((c) => ({ id: c.id, from: c.from, to: c.to, sign: c.sign, status: c.status, thick: !!c.hasExternal })), [m.map.causeways]);
+  const stars = useMemo(() => starOf(m.map.causeways as GEdge[]), [m.map.causeways]);
+  return (
+    <div className="fb-mini">
+      <MapTitle which={which} name={m.name} />
+      {canShow(m.map) ? <div className="fb-map-box">
+        <MapCanvas pois={pois} edges={edges} starred={stars} selectedPoi={null} loop={null} proposedEdge={null} canDrag={false} onSelectPoi={() => {}} onSelectEdge={() => {}} onDragEnd={() => {}} />
+        <button type="button" className="fb-mini-open" aria-label={`הגדלת המפה של ${m.name}`} onClick={() => onOpen(which)}><span>הגדלה</span></button>
+      </div> : <Waiting map={m.map} />}
     </div>
   );
 }
@@ -107,24 +140,31 @@ function SignPick({ m, set }: { m: MapAnswers; set: (x: Partial<MapAnswers>) => 
 }
 
 /** The two open questions about the maps. A student with no team answers only the second. */
-export function MapQuestions({ value: m, onChange, theirs, ours }: { value: MapAnswers; onChange: (m: MapAnswers) => void; theirs: TeamMap; ours: TeamMap | null }) {
+export function MapQuestions({ value: m, onChange, theirs: T, ours: O, onOpen }: {
+  value: MapAnswers; onChange: (m: MapAnswers) => void; theirs: NamedMap; ours: NamedMap | null;
+  /** phone: show both maps here and open one large. Missing on a computer, where they are beside the questions. */
+  onOpen?: (w: 'theirs' | 'ours') => void;
+}) {
+  const theirs = T.map, ours = O?.map;
   const set = (x: Partial<MapAnswers>) => onChange({ ...m, ...x });
   const a = m.linkDir === 'out' ? m.addPoi.trim() : m.linkPoi, b = m.linkDir === 'out' ? m.linkPoi : m.addPoi.trim();
   return (
     <section className="fb-part" aria-labelledby="fb-maps">
-      <h3 id="fb-maps" className="fb-part-title">{ours ? 'המפות נפגשות' : 'המפה שלהם'}</h3>
-      {ours && (
+      <h3 id="fb-maps" className="fb-part-title">{O ? <>שתי המפות: <bdi>{T.name}</bdi> ו<bdi>{O.name}</bdi></> : <>המפה של <bdi>{T.name}</bdi></>}</h3>
+      {onOpen && <MiniMap which="theirs" m={T} onOpen={onOpen} />}
+      {onOpen && O && <MiniMap which="ours" m={O} onOpen={onOpen} />}
+      {ours && O && (
         <div className="fb-item">
           <h4 className="fb-q">איפה המפות נפגשות?</h4>
           <p className="muted">מחפשים נקודת עניין שיש בשתי המפות, אולי בשם אחר. לא מצאת? גם זו תשובה טובה: איפה הן היו יכולות להיפגש?</p>
-          <details><summary className="small">דוגמה</summary><p className="small" style={{ marginTop: 6 }}>במפה שלנו: עומס. במפה שלהם: לחץ בזמן. הסבר: בשני המקרים אנשים מרגישים שאין להם זמן לחשוב.</p></details>
+          <details><summary className="small">דוגמה</summary><p className="small" style={{ marginTop: 6 }}>במפה אחת: עומס. במפה השנייה: לחץ בזמן. הסבר: בשני המקרים אנשים מרגישים שאין להם זמן לחשוב.</p></details>
           <div className="row" role="radiogroup" aria-label="האם המפות נפגשות?">
             {([['yes', 'הן נפגשות'], ['no', 'הן עוד לא נפגשות']] as const).map(([v, t]) => (
               <button type="button" key={v} role="radio" aria-checked={m.meet === v} aria-pressed={m.meet === v} className="chip" onClick={() => set({ meet: v })}>{t}</button>))}
           </div>
           {m.meet && <>
-            <PoiSelect label={m.meet === 'yes' ? 'הנקודה במפה שלנו' : 'נקודה במפה שלנו שיכולה להתחבר'} value={m.ownPoi} pois={ours.pois} onChange={(v) => set({ ownPoi: v })} />
-            <PoiSelect label={m.meet === 'yes' ? 'הנקודה במפה שלהם' : 'הנקודה במפה שלהם שהיא תתחבר אליה'} value={m.theirPoi} pois={theirs.pois} onChange={(v) => set({ theirPoi: v })} />
+            <PoiSelect label={m.meet === 'yes' ? `הנקודה במפה של ${O.name} (הצוות שלך)` : `נקודה במפה של ${O.name} (הצוות שלך) שיכולה להתחבר`} value={m.ownPoi} pois={ours.pois} onChange={(v) => set({ ownPoi: v })} />
+            <PoiSelect label={m.meet === 'yes' ? `הנקודה במפה של ${T.name} (הצוות שהציג)` : `הנקודה במפה של ${T.name} (הצוות שהציג) שהיא תתחבר אליה`} value={m.theirPoi} pois={theirs.pois} onChange={(v) => set({ theirPoi: v })} />
             <label className="field">{m.meet === 'yes' ? 'למה זו אותה נקודה?' : 'איך הן היו מתחברות, ולמה?'}
               <textarea dir="auto" rows={3} maxLength={600} value={m.meetWhy} onChange={(e) => set({ meetWhy: e.target.value })} /></label>
             <Parts parts={meetParts(m)} counts={meetAnswered(m)} need="כדי שהתשובה תיספר: נקודה מכל מפה, או נקודה אחת עם הסבר" />
@@ -132,7 +172,7 @@ export function MapQuestions({ value: m, onChange, theirs, ours }: { value: MapA
         </div>
       )}
       <div className="fb-item">
-        <h4 className="fb-q">מה יכול להעשיר את המפה שלהם?</h4>
+        <h4 className="fb-q">מה יכול להעשיר את המפה של <bdi>{T.name}</bdi>?</h4>
         <p className="muted">מספיק דבר אחד: נקודת עניין חדשה עם הסבר או מדידה, או קשר חדש.</p>
         <div className="row" role="radiogroup" aria-label="מה להוסיף?">
           {([['poi', 'נקודת עניין חדשה'], ['link', 'קשר חדש']] as const).map(([v, t]) => (
@@ -149,7 +189,7 @@ export function MapQuestions({ value: m, onChange, theirs, ours }: { value: MapA
                 <button type="button" className="chip" aria-pressed={m.linkDir === 'out'} onClick={() => set({ linkDir: 'out' })}>היא משפיעה על</button>
                 <button type="button" className="chip" aria-pressed={m.linkDir === 'in'} onClick={() => set({ linkDir: 'in' })}>היא מושפעת מ</button>
               </div>
-              <PoiSelect label="נקודה במפה שלהם" value={m.linkPoi} pois={theirs.pois} onChange={(v) => set({ linkPoi: v })} />
+              <PoiSelect label={`נקודה במפה של ${T.name}`} value={m.linkPoi} pois={theirs.pois} onChange={(v) => set({ linkPoi: v })} />
               <SignPick m={m} set={set} />
               {a && b && <p className="fb-sentence" aria-live="polite"><Sentence from={a} to={b} sign={m.linkSign} /></p>}
             </div>
@@ -175,7 +215,7 @@ export function MapAnswersView({ m, hasTeam }: { m: MapAnswers; hasTeam: boolean
 export function MeetText({ m }: { m: MapAnswers }) {
   const any = m.ownPoi || m.theirPoi || m.meetWhy;
   return <div className="fb-answer"><strong>איפה המפות נפגשות</strong>{!any ? <span className="muted">אין תשובה</span> : <>
-    <span>{m.meet === 'no' ? 'עוד לא נפגשות, ויכולות להיפגש: ' : 'נפגשות: '}<bdi>{m.ownPoi || '·'}</bdi> (המפה שלנו), <bdi>{m.theirPoi || '·'}</bdi> (המפה שלהם)</span>
+    <span>{m.meet === 'no' ? 'עוד לא נפגשות, ויכולות להיפגש: ' : 'נפגשות: '}<bdi>{m.ownPoi || '·'}</bdi> (המפה של מי שכתב), <bdi>{m.theirPoi || '·'}</bdi> (המפה של הצוות שהציג)</span>
     {m.meetWhy && <span dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{m.meetWhy}</span>}</>}</div>;
 }
 export function AddText({ m }: { m: MapAnswers }) {
