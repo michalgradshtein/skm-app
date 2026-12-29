@@ -237,9 +237,9 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
           {names.length > 0 && <p className="muted"><bdi>{names.join(', ')}</bdi></p>}
           {d.returned && <p className="voice" role="status">המנחה החזירה את המשוב הזה לעריכה. אחרי התיקון צריך להגיש שוב.</p>}
           <div className="row between">
-            <p className="fb-step">שלב {step} מתוך 2: {step === 1 ? 'דירוג ההצגה' : own ? 'שתי שאלות על המפות' : 'שאלה על המפה'}</p>
+            <p className="fb-step">דף {step} מתוך 2: {step === 1 ? 'דירוג ההצגה' : own ? 'שתי שאלות על המפות' : 'שאלה על המפה'}</p>
             {step === 1 && <span className="muted small">דורגו {ITEM_COUNT - left} מתוך {ITEM_COUNT}</span>}
-            {step === 2 && <button className="link-btn" onClick={() => goTo(1)}>חזרה לדירוג</button>}
+            {step === 2 && <button className="link-btn" onClick={() => goTo(1)}><span aria-hidden="true">→</span> לדף הקודם</button>}
           </div>
           {step === 1
             ? <FeedbackForm question={team.question} scores={d.scores} note={d.note} showMissing={showMissing} onScores={(scores) => change({ scores })} onNote={(note) => change({ note })}
@@ -247,10 +247,11 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
             : <MapQuestions value={d.maps} onChange={(maps) => change({ maps })} theirs={theirs} ours={ours} onOpen={wide ? undefined : setMapOpen} />}
           <div className="fb-actions">
             <div className="row" style={{ flexWrap: 'nowrap' }}>
-              {step === 1 ? <button className="btn" onClick={() => goTo(2)}>{own ? 'לשאלות על המפות' : 'לשאלה על המפה'}</button>
-                : <button className="btn" onClick={ask}>הגשת המשוב</button>}
-              <button className="btn secondary" onClick={saveDraft}>שמירה כטיוטה</button>
-              {step === 2 && <button className="btn secondary fb-mapbtn" onClick={() => setMapOpen('theirs')}>המפות</button>}
+              {/* like turning a page: saving on the right and quiet, going on at the left */}
+              <button className="btn quiet fb-draftbtn" onClick={saveDraft}>שמירה כטיוטה</button>
+              {step === 2 && <button className="btn quiet fb-mapbtn" onClick={() => setMapOpen('theirs')}>המפות</button>}
+              {step === 1 ? <button className="btn fb-next" onClick={() => goTo(2)}>לדף הבא <span aria-hidden="true">←</span></button>
+                : <button className="btn fb-next" onClick={ask}>הגשת המשוב</button>}
             </div>
             {err && <p className="error" role="alert">{err}</p>}
             <p className={saveState === 'failed' ? 'error' : 'muted small'} role="status">{saveState === 'saving' ? 'שומר טיוטה…' : saveState === 'saved' ? 'הטיוטה נשמרה' : saveState === 'failed' ? 'הטיוטה לא נשמרה. כדאי להשאיר את הדף פתוח ולבדוק את החיבור.' : step === 1 ? 'רק המנחה רואה את הדירוג ואת ההערות.' : 'התשובות על המפות יעברו גם לצוות, בלי שמות.'}</p>

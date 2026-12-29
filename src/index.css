@@ -199,7 +199,8 @@ button, input, textarea, select { font-family: inherit; font-size: inherit; colo
 .fb-map-tools { position: absolute; bottom: 8px; left: 8px; display: flex; gap: 6px; z-index: 2; }
 .fb-map-info { min-height: 72px; background: var(--surface); border-radius: 8px; box-shadow: var(--shadow-card); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; font-size: 15px; }
 .fb-full { position: fixed; inset: 0; z-index: 60; background: var(--paper); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
-.fb-actions .fb-mapbtn { width: auto; flex: 0 0 auto; }
+.fb-actions .fb-mapbtn, .fb-actions .fb-draftbtn { width: auto; flex: 0 0 auto; min-height: 48px; padding: 0 12px; font-size: 15px; }
+.fb-actions .fb-next { flex: 1; font-size: 18px; }
 .fb-status { font-weight: 700; color: var(--text-2); }
 .fb-status.on { color: var(--plus); }
 .fb-status.draft { color: var(--purple); }
