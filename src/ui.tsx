@@ -1,4 +1,4 @@
-import { deadlineText, feedbackClosed } from './feedback';
+import { deadlineText, feedbackWaits } from './feedback';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import { doc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
@@ -45,12 +45,12 @@ export function TopBar({ minimal = false }: { minimal?: boolean }) {
         <nav className="nav" aria-label="ניווט">
           {group && <NavLink to="/group">דף הקבוצה</NavLink>}
           {group && workOpen && <NavLink to="/me">האזור האישי</NavLink>}
+          {/* from the first presentation on, also after the deadline: what I submitted and my grade stay reachable */}
+          {!isInstructor && member && (course?.feedbackOpened || []).length > 0 && <NavLink to="/feedback">משוב</NavLink>}
           {group && <NavLink to="/map">המפה</NavLink>}
           {group && (course?.reportOn ? <NavLink to="/report">הדוח</NavLink> : <span aria-disabled="true">הדוח</span>)}
           {invited && <NavLink to="/demo">מפת תרגול</NavLink>}
           {!isInstructor && member && !member.groupId && <NavLink to="/groups">הקבוצות</NavLink>}
-          {/* from the first presentation on, also after the deadline: what I submitted and my grade stay reachable */}
-          {!isInstructor && member && (course?.feedbackOpened || []).length > 0 && <NavLink to="/feedback">משוב</NavLink>}
           {isInstructor && <NavLink to="/admin">ניהול</NavLink>}
         </nav>
       )}
@@ -127,13 +127,13 @@ export function QuestionDialog({ groupId, current, onClose }: { groupId: string;
   );
 }
 
-/** Peer feedback is open: shown on the group page and the groups board until the deadline. */
+/** Peer feedback is each student's own, so its card is in the Individual Zone (and on the groups board for a student with no team), until the deadline. */
 export function FeedbackBanner() {
   const { course, member } = useSession();
-  if (!member || !(course?.feedbackOpen || []).some((g) => g !== member.groupId) || feedbackClosed(course)) return null;
+  if (!member || !feedbackWaits(course, member.groupId)) return null;
   return (
     <section className="card primary" aria-labelledby="fb-banner-h">
-      <h2 id="fb-banner-h" style={{ margin: 0 }}>המשוב להצגות פתוח</h2>
+      <h2 id="fb-banner-h" style={{ margin: 0 }}>המשוב שלך להצגות</h2>
       <p>אפשר לתת משוב בשיעור או אחרי צפייה בהקלטה. מגישים עד {deadlineText(course)}.</p>
       <div className="row"><Link className="btn" to="/feedback">למשוב</Link></div>
     </section>

@@ -173,3 +173,7 @@ export function givingGrade(ownTeam: string | null, opened: string[], points: Re
 }
 
 export const round1 = (x: number | null) => (x === null ? '' : (Math.round(x * 10) / 10).toString());
+
+/** a team other than mine is open for feedback, and the deadline hasn't passed */
+export const feedbackWaits = (course: (NonNullable<HasDeadline> & { feedbackOpen?: string[] }) | null | undefined, own: string | null | undefined) =>
+  (course?.feedbackOpen || []).some((g) => g !== own) && !feedbackClosed(course as HasDeadline);

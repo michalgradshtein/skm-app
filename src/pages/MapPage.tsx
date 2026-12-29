@@ -904,8 +904,7 @@ function MapShell({ children, title, status, demo, onSkip, onEditQuestion }: { c
         <Link to="/" className="brand" style={{ fontSize: 16, whiteSpace: 'nowrap' }}><Mark />מיפוי ידע אסטרטגי</Link>
         <nav className="nav" aria-label="ניווט" style={{ fontSize: 14, whiteSpace: 'nowrap' }}>
           {isInstructor ? <NavLink to="/admin">ניהול</NavLink> : <>
-            <NavLink to="/group">דף הקבוצה</NavLink>{workOpen && <NavLink to="/me">האזור האישי</NavLink>}<NavLink to="/map">המפה</NavLink>{course?.reportOn ? <NavLink to="/report">הדוח</NavLink> : <span aria-disabled="true">הדוח</span>}
-            {(course?.feedbackOpened || []).length > 0 && <NavLink to="/feedback">משוב</NavLink>}
+            <NavLink to="/group">דף הקבוצה</NavLink>{workOpen && <NavLink to="/me">האזור האישי</NavLink>}{(course?.feedbackOpened || []).length > 0 && <NavLink to="/feedback">משוב</NavLink>}<NavLink to="/map">המפה</NavLink>{course?.reportOn ? <NavLink to="/report">הדוח</NavLink> : <span aria-disabled="true">הדוח</span>}
           </>}
         </nav>
         <span style={{ flex: 1, minWidth: 0, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

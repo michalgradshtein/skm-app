@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { arrayUnion, collection, doc, onSnapshot, query, serverTimestamp, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
-import { Dialog, FeedbackBanner, initials, TopBar, useDemoInvite } from '../ui';
+import { Dialog, initials, TopBar, useDemoInvite } from '../ui';
 import { groupTitle } from './Groups';
+import { feedbackWaits } from '../feedback';
 import { useMyPresence, usePresence } from '../presence';
 import { GROUP_SIZE, type Member, type ZonePoi } from '../types';
 import { ScoreDialog, useGroupScore } from '../ScoreParts';
@@ -99,7 +100,6 @@ export function GroupHome() {
           ))}
         </div>
 
-        <FeedbackBanner />
         {invited && (
           <section className="card primary" aria-labelledby="demo-inv-h">
             <h2 id="demo-inv-h" style={{ margin: 0 }}>הוזמנת למפת התרגול</h2>
@@ -127,6 +127,7 @@ export function GroupHome() {
               <h3>האזור האישי</h3>
               {workOpen ? <>
                 <p>{ready} נקודות עניין {newNote && <> · <span className="badge-note">הערה חדשה מהמנחה</span></>}</p>
+                {feedbackWaits(course, group.id) && <p><span className="badge-note">המשוב שלך להצגות פתוח</span></p>}
                 <Link to="/me" className="btn secondary" style={{ marginTop: 'auto' }}>לאזור האישי</Link>
               </> : <p>האזור האישי ייפתח במפגש.</p>}
             </article>

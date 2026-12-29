@@ -4,7 +4,7 @@ import { addDoc, collection, deleteDoc, doc, getDoc, onSnapshot, serverTimestamp
 import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
 import { sameName } from '../names';
-import { Dialog, Sentence, SignBadge, TopBar } from '../ui';
+import { FeedbackBanner, Dialog, Sentence, SignBadge, TopBar } from '../ui';
 import { HelpLink } from '../helpCards';
 import { LIMITS, SUGGESTED_TAGS, type Direction, type EndRef, type Sign, type ZoneCauseway, type ZonePoi } from '../types';
 
@@ -46,6 +46,7 @@ export function MyZone() {
     <>
       <TopBar />
       <main className="page narrow" style={{ gap: 14 }}>
+        <FeedbackBanner />
         <div className="row between">
           <h1>נקודות העניין שלי</h1>
           <Link className="btn" to="/me/poi/new">+ נקודת עניין חדשה</Link>
