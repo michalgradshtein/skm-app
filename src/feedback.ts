@@ -129,8 +129,10 @@ export interface MapAnswers {
   linkPoi: string;
   linkSign: '+' | '-';
   addWhy: string;
+  /** what a suggested causeway rests on, as on the maps: personal experience or external evidence */
+  linkSource: 'personal' | 'external' | '';
 }
-export const emptyMaps = (): MapAnswers => ({ meet: '', ownPoi: '', theirPoi: '', meetWhy: '', addKind: 'poi', linkFrom: '', addPoi: '', addMeasure: '', linkDir: 'out', linkPoi: '', linkSign: '+', addWhy: '' });
+export const emptyMaps = (): MapAnswers => ({ meet: '', ownPoi: '', theirPoi: '', meetWhy: '', addKind: 'poi', linkFrom: '', addPoi: '', addMeasure: '', linkDir: 'out', linkPoi: '', linkSign: '+', addWhy: '', linkSource: '' });
 export const readMaps = (m: unknown): MapAnswers => ({ ...emptyMaps(), ...(m && typeof m === 'object' ? m as Partial<MapAnswers> : {}) });
 
 const has = (x: string | undefined) => !!x?.trim();
@@ -142,14 +144,15 @@ export const meetParts = (m: MapAnswers) => [
   { label: 'הסבר', done: explains(m.meetWhy) },
 ];
 export const addParts = (m: MapAnswers) => m.addKind === 'link'
-  ? [{ label: 'קשר בין שתי נקודות', done: has(m.linkFrom) && has(m.linkPoi) && m.linkFrom !== m.linkPoi }, { label: 'הסבר', done: explains(m.addWhy) }]
-  : [{ label: 'נקודת עניין', done: has(m.addPoi) }, { label: 'הסבר', done: explains(m.addWhy) }, { label: 'מדידה', done: has(m.addMeasure) }, { label: 'קשר למפה', done: has(m.linkPoi) }];
+  ? [{ label: 'קשר בין שתי נקודות', done: has(m.linkFrom) && has(m.linkPoi) && m.linkFrom !== m.linkPoi }, { label: 'מקור', done: has(m.linkSource) }]
+  : [{ label: 'נקודת עניין', done: has(m.addPoi) }, { label: 'הסבר', done: explains(m.addWhy) }, { label: 'מדידה', done: has(m.addMeasure) }, { label: 'קשר למפה, עם מקור', done: has(m.linkPoi) && has(m.linkSource) }];
 /** counts (Michal, Dec 29): a word alone never does. The maps meet: a POI from each map, or one POI with an explanation. */
 export const meetAnswered = (m: MapAnswers) => (has(m.ownPoi) && has(m.theirPoi)) || ((has(m.ownPoi) || has(m.theirPoi)) && explains(m.meetWhy));
-/** What enriches the map: a POI with an explanation or a measure (one is enough), or a causeway. */
+/** What enriches the map: a POI with an explanation or a measure (one is enough), or a causeway with its source marked. */
 export const addAnswered = (m: MapAnswers) => m.addKind === 'link'
-  ? has(m.linkFrom) && has(m.linkPoi) && m.linkFrom !== m.linkPoi
-  : has(m.addPoi) && (explains(m.addWhy) || has(m.addMeasure) || has(m.linkPoi));
+  ? has(m.linkFrom) && has(m.linkPoi) && m.linkFrom !== m.linkPoi && has(m.linkSource)
+  : has(m.addPoi) && (explains(m.addWhy) || has(m.addMeasure) || (has(m.linkPoi) && has(m.linkSource)));
+export const SOURCE_HE = { personal: 'ניסיון אישי', external: 'ראיה חיצונית' } as const;
 
 /** the suggested causeway's two ends, or empty names when there is none */
 export const addLink = (m: MapAnswers, name = m.addPoi.trim() || 'הנקודה החדשה'): [string, string] =>

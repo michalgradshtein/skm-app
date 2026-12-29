@@ -7,7 +7,7 @@ import { sentenceText, TopBar } from '../ui';
 import { groupTitle } from './Groups';
 import { rosterNames } from './Feedback';
 import type { Group, Member } from '../types';
-import { FEEDBACK_PARTS, PEER_SHARE, addAnswered, addLink, deadlineMs, deadlineText, feedbackClosed, givingGrade, givingPoints, meetAnswered, partMeans, readMaps, round1, teamResult, validScores, type Rating, type TeamResult } from '../feedback';
+import { FEEDBACK_PARTS, PEER_SHARE, SOURCE_HE, addAnswered, addLink, deadlineMs, deadlineText, feedbackClosed, givingGrade, givingPoints, meetAnswered, partMeans, readMaps, round1, teamResult, validScores, type Rating, type TeamResult } from '../feedback';
 import { AddText, MeetText } from '../FeedbackMaps';
 import { clearDraft, emptyScores, FeedbackForm, firstMissing, readDraft, scrollToItem, writeDraft } from '../FeedbackForm';
 
@@ -98,10 +98,10 @@ export function FeedbackAdmin() {
     ...students.map((m) => { const p = giving(m); return [m.name, m.email, title(m.groupId) || 'בלי צוות', p.rated, p.of, p.inDraft, round1(p.grade)]; }),
   ]);
   const mapsCsv = () => download('חיבורים-בין-מפות.csv', [
-    ['הצוות שהציג', 'מי כתב', 'הצוות של הכותב', 'המפות נפגשות?', 'נקודה במפה של הכותב', 'נקודה במפה של הצוות שהציג', 'הסבר', 'נקודה להוספה', 'מדידה', 'הקשר', 'למה'],
+    ['הצוות שהציג', 'מי כתב', 'הצוות של הכותב', 'המפות נפגשות?', 'נקודה במפה של הכותב', 'נקודה במפה של הצוות שהציג', 'הסבר', 'נקודה להוספה', 'מדידה', 'הקשר', 'מקור הקשר', 'למה'],
     ...list.flatMap((g) => (ratings[g.id] || []).map((r) => { const m = readMaps(r.maps); const [from, to] = addLink(m); const poi = m.addKind === 'poi';
       return [groupTitle(g), r.raterName || '', title(r.raterGroupId || null) || 'בלי צוות', m.meet === 'yes' ? 'כן' : m.meet === 'no' ? 'עוד לא' : '', m.ownPoi, m.theirPoi, m.meetWhy, poi ? m.addPoi : '', poi ? m.addMeasure : '',
-        from && to ? sentenceText(from, to, m.linkSign) : '', m.addWhy]; })),
+        from && to ? sentenceText(from, to, m.linkSign) : '', from && to && m.linkSource ? SOURCE_HE[m.linkSource] : '', poi ? m.addWhy : '']; })),
   ]);
   const notesCsv = () => download('הערות-עמיתים.csv', [
     ['צוות', 'מי כתב', 'הצוות של הכותב', 'הערה'],
