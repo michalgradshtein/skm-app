@@ -16,7 +16,6 @@ export function FeedbackForm({ scores, note, onScores, onNote, noteLabel, showMi
   const set = (i: number, v: number) => { const s = scores.slice(); s[i] = v; onScores(s); };
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <p className="muted" style={{ margin: 0 }}>1 = {SCALE_LOW} · 5 = {SCALE_HIGH}</p>
       {FEEDBACK_PARTS.map((part, pi) => (
         <section key={part.title} className="fb-part" aria-labelledby={`fb-part-${pi}`}>
           <h3 id={`fb-part-${pi}`} className="fb-part-title">{part.title}</h3>
@@ -35,6 +34,7 @@ export function FeedbackForm({ scores, note, onScores, onNote, noteLabel, showMi
                     </label>
                   ))}
                 </div>
+                <div className="fb-ends" aria-hidden="true"><span dir="rtl">{SCALE_LOW}</span><span dir="rtl">{SCALE_HIGH}</span></div>
               </fieldset>
             );
           })}

@@ -225,3 +225,4 @@ button, input, textarea, select { font-family: inherit; font-size: inherit; colo
 .fb-counts.yes > strong { color: var(--plus); }
 .fb-more > summary { font-weight: 600; color: var(--action); cursor: pointer; }
 .fb-more .fb-link { margin-top: 10px; padding-top: 14px; }
+.fb-ends { display: flex; justify-content: space-between; direction: ltr; font-size: 14px; font-weight: 600; color: var(--text-2); margin-top: -4px; }
