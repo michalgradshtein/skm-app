@@ -13,7 +13,7 @@ with sync_playwright() as p:
         x=c.new_page(); x.set_viewport_size({'width':w,'height':h}); x.on('pageerror',lambda e:errs.append(str(e))); x.goto(f'{B}{path}?as={u}'); x.wait_for_timeout(900); return x
     db=lambda x: x.evaluate("JSON.parse(localStorage.getItem('skm-mockdb')).docs")
     s=pg('u1','/feedback'); s.screenshot(path=O+'/1_list.png',full_page=True)
-    ok('presenting team first', s.locator('.fb-team h2').first.inner_text().find('גשרים')>=0)
+    ok('presenting team first', s.locator('.fb-team h3').first.inner_text().find('גשרים')>=0)
     s.locator('.fb-team a').first.click(); s.wait_for_timeout(700)
     print('wide:',s.evaluate("[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.left<-1||r.right>innerWidth+1}).slice(0,6).map(e=>e.tagName+'.'+e.className)"))
     ok('phone: no sideways scroll', s.evaluate('document.documentElement.scrollWidth<=innerWidth'))
@@ -22,6 +22,7 @@ with sync_playwright() as p:
     s.wait_for_timeout(1200); ok('draft saved', s.get_by_text('הטיוטה נשמרה').count()==1)
     s.screenshot(path=O+'/2_form_top.png')
     s2=pg('u1','/feedback/g2'); ok('continues on another device', s2.locator('.fb-opt.on').count()==11); s2.close()
+    s.get_by_role('button',name='שמירה כטיוטה').click(); s.wait_for_timeout(500); ok('save as draft goes back to the list, marked as a draft', s.url.split('?')[0].endswith('/feedback') and s.locator('.fb-team').first.inner_text().find('טיוטה')>=0); s.locator('.fb-team a').first.click(); s.wait_for_timeout(800)
     s.get_by_role('radio',name='הן נפגשות',exact=True).click(); ok('both maps shown, with team names', s.locator('.fb-mini').count()==2 and s.get_by_text('המפה של המתווכים').count()>=1 and s.get_by_text('המפה של גשרים').count()>=1); s.locator('.fb-item select').nth(0).select_option('אמון בצוות'); s.locator('.fb-item select').nth(1).select_option('אמון')
     s.get_by_label('למה זו אותה נקודה?').fill('בשתי המפות זה האמון בין האנשים שעובדים יחד.')
     s.locator('.fb-q').first.scroll_into_view_if_needed(); s.evaluate("document.querySelector('#fb-maps').scrollIntoView()"); s.wait_for_timeout(300); s.screenshot(path=O+'/3_meet.png')

@@ -234,3 +234,5 @@ button, input, textarea, select { font-family: inherit; font-size: inherit; colo
 .fb-mini .fb-map-box { height: 230px; min-height: 0; flex: none; }
 .fb-mini-open { position: absolute; inset: 0; z-index: 3; width: 100%; background: transparent; border: 0; cursor: pointer; display: flex; align-items: flex-end; justify-content: flex-end; padding: 8px; }
 .fb-mini-open span { background: var(--surface); border: 1px solid var(--faded-line); border-radius: 4px; padding: 5px 12px; font-size: 14px; color: var(--ink); }
+.fb-write .fb-actions .btn { padding: 0 10px; white-space: nowrap; flex: 1 1 auto; }
+.fb-write .fb-actions .fb-mapbtn { flex: 0 0 auto; }

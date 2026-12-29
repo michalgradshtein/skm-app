@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { collection, doc, onSnapshot, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
@@ -82,6 +82,7 @@ export function Feedback() {
             <h2 id="fb-mine">הציון שלך על מתן משוב, עד עכשיו</h2>
             <p><strong className="big">{round1(mine.grade) || '0'}</strong> מתוך 100 · הוגש ל־{mine.rated} צוותים מתוך {mine.of} צוותים שהציגו</p>
           </section>
+          <h2 style={{ fontSize: 21, margin: '6px 0 -8px' }}>{closed ? 'הצוותים שהציגו' : 'צוותים פתוחים למשוב'}</h2>
           {order.map((id) => {
             const g = groups.find((x) => x.id === id); if (!g) return null;
             const r = ratings[id], d = drafts[id], can = open.includes(id) && !closed;
@@ -90,7 +91,7 @@ export function Feedback() {
               <article key={id} className="fb-team" style={id === now ? { boxShadow: '0 0 0 2px var(--action)' } : undefined}>
                 <div style={{ flex: 1, minWidth: 200 }}>
                   {id === now && <span className="fb-now">הצוות שמציג עכשיו</span>}
-                  <h2 style={{ margin: 0 }}>{groupTitle(g)}</h2>
+                  <h3 style={{ margin: 0, fontSize: 19 }}>{groupTitle(g)}</h3>
                   <p className="muted small"><bdi>{rosterNames(g).join(', ')}</bdi></p>
                   <p className="small"><span className={`fb-status ${st[1]}`}>{st[0]}</span>{r && <> · {points[id]} נקודות</>}</p>
                 </div>
@@ -144,6 +145,7 @@ function Submitted({ r, hasTeam }: { r: Rating; hasTeam: boolean }) {
 function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterName: string; own: string | null }) {
   const { group } = useSession();
   const wide = useWide();
+  const nav = useNavigate();
   const [d, setD] = useState<Draft>(() => ({ scores: emptyScores(), note: '', maps: emptyMaps() }));
   const [loaded, setLoaded] = useState(false);
   const [saveState, setSaveState] = useState<'' | 'saving' | 'saved' | 'failed'>('');
@@ -170,22 +172,28 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
   }, () => setLoaded(true)), [team.id, uid]);
   const flush = useCallback(() => {
     clearTimeout(timer.current);
-    if (!dirty.current || sent.current) return;
+    if (!dirty.current || sent.current) return Promise.resolve(true);
     dirty.current = false; setSaveState('saving');
     const { scores, note, maps, returned } = latest.current;
-    setDoc(refs(team.id, uid).draft, { scores, note, maps, ...(returned ? { returned: true } : {}), updatedAt: serverTimestamp() })
-      .then(() => { if (!dirty.current) setSaveState('saved'); }, () => { dirty.current = true; setSaveState('failed'); });
+    return setDoc(refs(team.id, uid).draft, { scores, note, maps, ...(returned ? { returned: true } : {}), updatedAt: serverTimestamp() })
+      .then(() => { if (!dirty.current) setSaveState('saved'); return true; }, () => { dirty.current = true; setSaveState('failed'); return false; });
   }, [team.id, uid]);
   useEffect(() => {
     const hide = () => { if (document.visibilityState === 'hidden') flush(); };
     document.addEventListener('visibilitychange', hide);
-    return () => { document.removeEventListener('visibilitychange', hide); flush(); };
+    return () => { document.removeEventListener('visibilitychange', hide); void flush(); };
   }, [flush]);
   const change = (x: Partial<Draft>) => {
     const next = { ...latest.current, ...x }; latest.current = next; setD(next); setErr('');
     dirty.current = true; setSaveState('saving'); clearTimeout(timer.current); timer.current = setTimeout(flush, 800);
   };
 
+  // save as a draft and go back to the list. With no connection the draft waits on the device, so don't wait for it forever.
+  const saveDraft = async () => {
+    setErr('');
+    const ok = await Promise.race([flush(), new Promise<boolean>((done) => setTimeout(() => done(true), 3000))]);
+    if (ok) nav('/feedback'); else { setConfirm(false); setErr('הטיוטה לא נשמרה. התשובות נשארו כאן. אפשר לבדוק את החיבור ולנסות שוב.'); }
+  };
   const left = d.scores.filter((x) => x == null).length;
   const ask = () => {
     const miss = firstMissing(d.scores);
@@ -222,6 +230,7 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
           <div className="fb-actions">
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <button className="btn" onClick={ask}>הגשת המשוב</button>
+              <button className="btn secondary" onClick={saveDraft}>שמירה כטיוטה</button>
               <button className="btn secondary fb-mapbtn" onClick={() => setMapOpen('theirs')}>המפות</button>
             </div>
             {err && <p className="error" role="alert">{err}</p>}
@@ -237,7 +246,7 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
           {lacks.length > 0 && <p>עוד לא ענית על {lacks.join(' ועל ')}. אפשר לחזור ולהשלים.</p>}
           <p>אחרי ההגשה אי אפשר לשנות.</p>
           {busy && slow && <p className="muted" role="status">החיבור איטי. כדאי להשאיר את הדף פתוח עוד רגע.</p>}
-          <div className="row"><button className="btn" disabled={busy} onClick={submit}>{busy ? 'מגיש…' : 'הגשה'}</button><button className="btn quiet" disabled={busy} onClick={closeConfirm}>חזרה לשאלות</button></div>
+          <div className="row"><button className="btn" disabled={busy} onClick={submit}>{busy ? 'מגיש…' : 'הגשה'}</button><button className="btn secondary" disabled={busy} onClick={saveDraft}>שמירה כטיוטה</button><button className="btn quiet" disabled={busy} onClick={closeConfirm}>חזרה לשאלות</button></div>
         </Dialog>
       )}
     </>
