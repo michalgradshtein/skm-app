@@ -98,10 +98,10 @@ export function FeedbackAdmin() {
     ...students.map((m) => { const p = giving(m); return [m.name, m.email, title(m.groupId) || 'בלי צוות', p.rated, p.of, p.inDraft, round1(p.grade)]; }),
   ]);
   const mapsCsv = () => download('חיבורים-בין-מפות.csv', [
-    ['הצוות שהציג', 'מי כתב', 'הצוות של הכותב', 'המפות נפגשות?', 'נקודה במפה של הכותב', 'נקודה במפה של הצוות שהציג', 'הסבר', 'נקודה להוספה', 'מדידה', 'הקשר', 'מקור הקשר', 'למה'],
-    ...list.flatMap((g) => (ratings[g.id] || []).map((r) => { const m = readMaps(r.maps); const [from, to] = addLink(m); const poi = m.addKind === 'poi';
-      return [groupTitle(g), r.raterName || '', title(r.raterGroupId || null) || 'בלי צוות', m.meet === 'yes' ? 'כן' : m.meet === 'no' ? 'עוד לא' : '', m.ownPoi, m.theirPoi, m.meetWhy, poi ? m.addPoi : '', poi ? m.addMeasure : '',
-        from && to ? sentenceText(from, to, m.linkSign) : '', from && to && m.linkSource ? SOURCE_HE[m.linkSource] : '', poi ? m.addWhy : '']; })),
+    ['הצוות שהציג', 'מי כתב', 'הצוות של הכותב', 'המפות נפגשות?', 'נקודה במפה של הכותב', 'נקודה במפה של הצוות שהציג', 'הסבר', 'נקודה להוספה', 'למה', 'מדידה', 'עוד נקודה להוספה', 'למה', 'מדידה', 'הקשר', 'מקור הקשר'],
+    ...list.flatMap((g) => (ratings[g.id] || []).map((r) => { const m = readMaps(r.maps); const [from, to] = addLink(m);
+      return [groupTitle(g), r.raterName || '', title(r.raterGroupId || null) || 'בלי צוות', m.meet === 'yes' ? 'כן' : m.meet === 'no' ? 'עוד לא' : '', m.ownPoi, m.theirPoi, m.meetWhy, m.addPoi, m.addWhy, m.addMeasure, m.addPoi2, m.addWhy2, m.addMeasure2,
+        from && to ? sentenceText(from, to, m.linkSign) : '', from && to && m.linkSource ? SOURCE_HE[m.linkSource] : '']; })),
   ]);
   const notesCsv = () => download('הערות-עמיתים.csv', [
     ['צוות', 'מי כתב', 'הצוות של הכותב', 'הערה'],

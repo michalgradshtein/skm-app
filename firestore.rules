@@ -126,7 +126,7 @@ service cloud.firestore {
             && request.resource.data.keys().hasOnly(['scores', 'note', 'maps', 'returned', 'updatedAt'])
             && request.resource.data.scores is list && request.resource.data.scores.size() == 11
             && request.resource.data.note is string && request.resource.data.note.size() <= 1000
-            && request.resource.data.maps is map && request.resource.data.maps.size() <= 14);
+            && request.resource.data.maps is map && request.resource.data.maps.size() <= 16);
           allow delete: if isInstructor() || (signedIn() && request.auth.uid == uid);
         }
         match /ratings/{uid} {
@@ -139,7 +139,7 @@ service cloud.firestore {
             && request.resource.data.scores is list && request.resource.data.scores.size() == 11
             && s(0) && s(1) && s(2) && s(3) && s(4) && s(5) && s(6) && s(7) && s(8) && s(9) && s(10)
             && request.resource.data.note is string && request.resource.data.note.size() <= 1000
-            && request.resource.data.maps is map && request.resource.data.maps.size() <= 14
+            && request.resource.data.maps is map && request.resource.data.maps.size() <= 16
             && request.resource.data.raterName is string && request.resource.data.raterName.size() <= 100;
           // the instructor marks a map answer as not counted, or returns the feedback for editing (deletes it, keeps a draft)
           allow update: if isInstructor() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voidMeet', 'voidAdd']);

@@ -7,7 +7,7 @@ import { MapCanvas, type MapCanvasHandle } from './MapCanvas';
 import { starred as starOf, type GEdge } from './graph';
 import { Sentence } from './ui';
 import { LIMITS } from './types';
-import { SOURCE_HE, addLink, addAnswered, addParts, meetAnswered, meetParts, type MapAnswers } from './feedback';
+import { SOURCE_HE, addLink, addAnswered, addParts, meetAnswered, meetParts, newPois, type MapAnswers } from './feedback';
 
 export interface TeamMap { pois: MapPoi[]; causeways: MapCauseway[]; state: 'loading' | 'ready' | 'blocked' }
 /** a team's map for reading only: its POIs and causeways, nothing about turns or votes */
@@ -122,12 +122,22 @@ function Parts({ parts, counts, need }: { parts: { label: string; done: boolean 
   );
 }
 
-/** a POI list from a map; the saved value is the name, and a name no longer on the map stays selectable */
-function PoiSelect({ label, value, pois, onChange }: { label: string; value: string; pois: MapPoi[]; onChange: (v: string) => void }) {
-  const names = [...new Set(pois.map((p) => p.name).concat(value ? [value] : []))].sort((a, b) => a.localeCompare(b, 'he'));
-  return names.length === 0
+/** a POI list from a map, with the writer's own new POIs first when there are any; a saved name no longer on the map stays selectable */
+function PoiSelect({ label, value, pois, mine = [], mapName, onChange }: { label: string; value: string; pois: MapPoi[]; mine?: string[]; mapName?: string; onChange: (v: string) => void }) {
+  const names = [...new Set(pois.map((p) => p.name).concat(value && !mine.includes(value) ? [value] : []))].filter((n) => !mine.includes(n)).sort((a, b) => a.localeCompare(b, 'he'));
+  const opts = (xs: string[]) => xs.map((n) => <option key={n} value={n}>{n}</option>);
+  return names.length + mine.length === 0
     ? <label className="field">{label}<input dir="auto" maxLength={LIMITS.name} value={value} onChange={(e) => onChange(e.target.value)} /></label>
-    : <label className="field">{label}<select value={value} onChange={(e) => onChange(e.target.value)}><option value="">בחירה מהרשימה</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>;
+    : <label className="field">{label}<select value={value} onChange={(e) => onChange(e.target.value)}><option value="">בחירה מהרשימה</option>
+      {mine.length ? <><optgroup label="הנקודות החדשות שלי">{opts(mine)}</optgroup><optgroup label={`המפה של ${mapName}`}>{opts(names)}</optgroup></> : opts(names)}</select></label>;
+}
+
+function NewPoiFields({ name, why, measure, onName, onWhy, onMeasure }: { name: string; why: string; measure: string; onName: (v: string) => void; onWhy: (v: string) => void; onMeasure: (v: string) => void }) {
+  return <>
+    <label className="field">נקודת עניין<input dir="auto" maxLength={LIMITS.name} value={name} onChange={(e) => onName(e.target.value)} /><span className="hint">משהו שיכול לעלות או לרדת.</span></label>
+    <label className="field">למה כדאי להוסיף אותה?<textarea dir="auto" rows={3} maxLength={600} value={why} onChange={(e) => onWhy(e.target.value)} /></label>
+    <label className="field">או: איך מודדים אותה?<input dir="auto" maxLength={LIMITS.sentence} value={measure} onChange={(e) => onMeasure(e.target.value)} /></label>
+  </>;
 }
 
 function SignPick({ m, set }: { m: MapAnswers; set: (x: Partial<MapAnswers>) => void }) {
@@ -156,7 +166,15 @@ export function MapQuestions({ value: m, onChange, theirs: T, ours: O, onOpen }:
 }) {
   const theirs = T.map, ours = O?.map;
   const set = (x: Partial<MapAnswers>) => onChange({ ...m, ...x });
-  const a = m.linkDir === 'out' ? m.addPoi.trim() : m.linkPoi, b = m.linkDir === 'out' ? m.linkPoi : m.addPoi.trim();
+  const [second, setSecond] = useState(false);
+  const twoPois = second || !!(m.addPoi2 || m.addWhy2 || m.addMeasure2);
+  const mine = [...new Set(newPois(m).map((p) => p.name).filter(Boolean))];
+  // a causeway that uses a new POI follows its name while it is being typed
+  const rename = (k: 'addPoi' | 'addPoi2', v: string) => {
+    const old = m[k].trim(), now = v.trim();
+    const follow = (x: string) => (old && x === old && !theirs.pois.some((p) => p.name === old) ? now : x);
+    set({ [k]: v, linkFrom: follow(m.linkFrom), linkPoi: follow(m.linkPoi) });
+  };
   return (
     <section className="fb-part" aria-labelledby="fb-maps">
       <h3 id="fb-maps" className="fb-part-title">{O ? <>שתי המפות: <bdi>{T.name}</bdi> ו<bdi>{O.name}</bdi></> : <>המפה של <bdi>{T.name}</bdi></>}</h3>
@@ -182,37 +200,26 @@ export function MapQuestions({ value: m, onChange, theirs: T, ours: O, onOpen }:
       )}
       <div className="fb-item">
         <h4 className="fb-q">מה יכול להעשיר את המפה של <bdi>{T.name}</bdi>?</h4>
-        <p className="muted">מספיק דבר אחד: נקודת עניין חדשה עם הסבר או מדידה, או קשר חדש.</p>
+        <p className="muted">אפשר להוסיף נקודת עניין או קשר. מספיק אחד מהם, ואפשר גם את שניהם.</p>
         <div className="row" role="radiogroup" aria-label="מה להוסיף?">
           {([['poi', 'נקודת עניין חדשה'], ['link', 'קשר חדש']] as const).map(([v, t]) => (
-            <button type="button" key={v} role="radio" aria-checked={m.addKind === v} aria-pressed={m.addKind === v} className="chip" onClick={() => { if (v !== m.addKind) set({ addKind: v, linkFrom: '', linkPoi: '', linkSource: '' }); }}>{t}</button>))}
+            <button type="button" key={v} role="radio" aria-checked={m.addKind === v} aria-pressed={m.addKind === v} className="chip" onClick={() => set({ addKind: v })}>{t}</button>))}
         </div>
         {m.addKind === 'poi' ? <>
           <details><summary className="small">דוגמה</summary><p className="small" style={{ marginTop: 6 }}>נקודת עניין: מספר ההודעות ביום. הסבר: כשעסוקים בלענות, נשאר פחות זמן לדבר. מדידה: ספירה במערכת ההודעות.</p></details>
-          <label className="field">נקודת עניין<input dir="auto" maxLength={LIMITS.name} value={m.addPoi} onChange={(e) => set({ addPoi: e.target.value })} /><span className="hint">משהו שיכול לעלות או לרדת.</span></label>
-          <label className="field">למה כדאי להוסיף אותה?<textarea dir="auto" rows={3} maxLength={600} value={m.addWhy} onChange={(e) => set({ addWhy: e.target.value })} /></label>
-          <label className="field">איך מודדים אותה?<input dir="auto" maxLength={LIMITS.sentence} value={m.addMeasure} onChange={(e) => set({ addMeasure: e.target.value })} /></label>
-          <details className="fb-more" open={!!m.linkPoi || undefined}><summary>לחבר אותה למפה (רשות)</summary>
-            <div className="fb-link">
-              <div className="row">
-                <button type="button" className="chip" aria-pressed={m.linkDir === 'out'} onClick={() => set({ linkDir: 'out' })}>היא משפיעה על</button>
-                <button type="button" className="chip" aria-pressed={m.linkDir === 'in'} onClick={() => set({ linkDir: 'in' })}>היא מושפעת מ</button>
-              </div>
-              <PoiSelect label={`נקודה במפה של ${T.name}`} value={m.linkPoi} pois={theirs.pois} onChange={(v) => set({ linkPoi: v })} />
-              <SignPick m={m} set={set} />
-              <SourcePick m={m} set={set} />
-              {a && b && <p className="fb-sentence" aria-live="polite"><Sentence from={a} to={b} sign={m.linkSign} /></p>}
-            </div>
-          </details>
+          <NewPoiFields name={m.addPoi} why={m.addWhy} measure={m.addMeasure} onName={(v) => rename('addPoi', v)} onWhy={(v) => set({ addWhy: v })} onMeasure={(v) => set({ addMeasure: v })} />
+          {twoPois ? <div className="fb-second"><strong>עוד נקודת עניין</strong>
+            <NewPoiFields name={m.addPoi2} why={m.addWhy2} measure={m.addMeasure2} onName={(v) => rename('addPoi2', v)} onWhy={(v) => set({ addWhy2: v })} onMeasure={(v) => set({ addMeasure2: v })} />
+          </div> : m.addPoi.trim() && <button type="button" className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setSecond(true)}>+ עוד נקודת עניין (רשות)</button>}
         </> : <>
-          <details><summary className="small">דוגמה</summary><p className="small" style={{ marginTop: 6 }}>כש־מספר ההודעות ביום עולה, יש ירידה ב־זמן לשיחה.</p></details>
-          <PoiSelect label="כשהנקודה הזו עולה" value={m.linkFrom} pois={theirs.pois} onChange={(v) => set({ linkFrom: v })} />
+          <p className="fb-tip"><strong>הקשר הוא בין נקודות שעוד לא על המפה?</strong> מספיק להוסיף נקודת עניין אחת. אפשר גם להוסיף את שתי הנקודות תחת "נקודת עניין חדשה", ואז לבחור אותן כאן ולחבר ביניהן.</p>
+          <PoiSelect label="כשהנקודה הזו עולה" value={m.linkFrom} pois={theirs.pois} mine={mine} mapName={T.name} onChange={(v) => set({ linkFrom: v })} />
           <SignPick m={m} set={set} />
-          <PoiSelect label="מה קורה לנקודה הזו?" value={m.linkPoi} pois={theirs.pois} onChange={(v) => set({ linkPoi: v })} />
+          <PoiSelect label="מה קורה לנקודה הזו?" value={m.linkPoi} pois={theirs.pois} mine={mine} mapName={T.name} onChange={(v) => set({ linkPoi: v })} />
           {m.linkFrom && m.linkPoi && (m.linkFrom === m.linkPoi ? <p className="error">צריך שתי נקודות שונות.</p> : <p className="fb-sentence" aria-live="polite"><Sentence from={m.linkFrom} to={m.linkPoi} sign={m.linkSign} /></p>)}
           <SourcePick m={m} set={set} />
         </>}
-        <Parts parts={addParts(m)} counts={addAnswered(m)} need={m.addKind === 'poi' ? 'כדי שהתשובה תיספר: נקודת עניין, ועוד הסבר, מדידה או קשר' : 'כדי שהתשובה תיספר: שתי נקודות ומקור'} />
+        <Parts parts={addParts(m)} counts={addAnswered(m)} need="כדי שהתשובה תיספר, מספיק אחד מאלה:" />
       </div>
     </section>
   );
@@ -229,12 +236,11 @@ export function MeetText({ m }: { m: MapAnswers }) {
     {m.meetWhy && <span dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{m.meetWhy}</span>}</>}</div>;
 }
 export function AddText({ m }: { m: MapAnswers }) {
-  const x = m.addPoi.trim() || 'הנקודה החדשה'; const poi = m.addKind === 'poi';
-  const [from, to] = addLink(m, x);
-  const any = m.linkPoi || (poi ? m.addPoi || m.addMeasure || m.addWhy : m.linkFrom);
-  return <div className="fb-answer"><strong>מה יכול להעשיר את המפה</strong>{!any ? <span className="muted">אין תשובה</span> : <>
-    {poi && m.addPoi && <span>להוסיף: <bdi>{m.addPoi}</bdi></span>}
-    {poi && m.addWhy && <span dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{m.addWhy}</span>}
-    {poi && m.addMeasure && <span>מדידה: <bdi>{m.addMeasure}</bdi></span>}
-    {from && to && <span>קשר: <Sentence from={from} to={to} sign={m.linkSign} />{m.linkSource && <> <span className="muted">({SOURCE_HE[m.linkSource]})</span></>}</span>}</>}</div>;
+  const pois = newPois(m).filter((p) => p.name || p.why || p.measure); const [from, to] = addLink(m);
+  return <div className="fb-answer"><strong>מה יכול להעשיר את המפה</strong>{!pois.length && !from ? <span className="muted">אין תשובה</span> : <>
+    {pois.map((p, i) => <span key={i} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <span>להוסיף: <bdi>{p.name || '·'}</bdi></span>
+      {p.why && <span dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{p.why}</span>}
+      {p.measure && <span>מדידה: <bdi>{p.measure}</bdi></span>}</span>)}
+    {from && <span>קשר: <Sentence from={from} to={to} sign={m.linkSign} />{m.linkSource && <> <span className="muted">({SOURCE_HE[m.linkSource]})</span></>}</span>}</>}</div>;
 }

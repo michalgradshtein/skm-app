@@ -118,21 +118,19 @@ export interface MapAnswers {
   ownPoi: string;
   theirPoi: string;
   meetWhy: string;
-  /** what to add: a new POI (its link to the map is optional), or a new causeway between two POIs already on the map */
+  /** which of the two is open on the screen; both are kept and both can be submitted */
   addKind: 'poi' | 'link';
+  /** up to two new POIs, each with an explanation or a measure */
+  addPoi: string; addWhy: string; addMeasure: string;
+  addPoi2: string; addWhy2: string; addMeasure2: string;
+  /** one new causeway, between any two of: the POIs on the map, and the new ones above */
   linkFrom: string;
-  /** a POI worth adding, how to measure it, and its causeway to the presenting team's map */
-  addPoi: string;
-  addMeasure: string;
-  /** out: the new POI affects linkPoi. in: linkPoi affects the new POI */
-  linkDir: 'out' | 'in';
   linkPoi: string;
   linkSign: '+' | '-';
-  addWhy: string;
-  /** what a suggested causeway rests on, as on the maps: personal experience or external evidence */
+  /** what it rests on, as on the maps: personal experience or external evidence */
   linkSource: 'personal' | 'external' | '';
 }
-export const emptyMaps = (): MapAnswers => ({ meet: '', ownPoi: '', theirPoi: '', meetWhy: '', addKind: 'poi', linkFrom: '', addPoi: '', addMeasure: '', linkDir: 'out', linkPoi: '', linkSign: '+', addWhy: '', linkSource: '' });
+export const emptyMaps = (): MapAnswers => ({ meet: '', ownPoi: '', theirPoi: '', meetWhy: '', addKind: 'poi', addPoi: '', addWhy: '', addMeasure: '', addPoi2: '', addWhy2: '', addMeasure2: '', linkFrom: '', linkPoi: '', linkSign: '+', linkSource: '' });
 export const readMaps = (m: unknown): MapAnswers => ({ ...emptyMaps(), ...(m && typeof m === 'object' ? m as Partial<MapAnswers> : {}) });
 
 const has = (x: string | undefined) => !!x?.trim();
@@ -143,20 +141,21 @@ export const meetParts = (m: MapAnswers) => [
   { label: 'נקודה מהמפה של הצוות שהציג', done: has(m.theirPoi) },
   { label: 'הסבר', done: explains(m.meetWhy) },
 ];
-export const addParts = (m: MapAnswers) => m.addKind === 'link'
-  ? [{ label: 'קשר בין שתי נקודות', done: has(m.linkFrom) && has(m.linkPoi) && m.linkFrom !== m.linkPoi }, { label: 'מקור', done: has(m.linkSource) }]
-  : [{ label: 'נקודת עניין', done: has(m.addPoi) }, { label: 'הסבר', done: explains(m.addWhy) }, { label: 'מדידה', done: has(m.addMeasure) }, { label: 'קשר למפה, עם מקור', done: has(m.linkPoi) && has(m.linkSource) }];
+export interface NewPoi { name: string; why: string; measure: string }
+export const newPois = (m: MapAnswers): NewPoi[] => [{ name: m.addPoi.trim(), why: m.addWhy, measure: m.addMeasure }, { name: m.addPoi2.trim(), why: m.addWhy2, measure: m.addMeasure2 }];
+const poiDone = (p: NewPoi) => has(p.name) && (explains(p.why) || has(p.measure));
+/** the suggested causeway's two ends, or empty names while it is not complete */
+export const addLink = (m: MapAnswers): [string, string] => has(m.linkFrom) && has(m.linkPoi) && m.linkFrom !== m.linkPoi ? [m.linkFrom, m.linkPoi] : ['', ''];
+const linkDone = (m: MapAnswers) => has(addLink(m)[0]) && has(m.linkSource);
+export const addParts = (m: MapAnswers) => [
+  { label: 'נקודת עניין, עם הסבר או מדידה', done: newPois(m).some(poiDone) },
+  { label: 'קשר, עם מקור', done: linkDone(m) },
+];
 /** counts (Michal, Dec 29): a word alone never does. The maps meet: a POI from each map, or one POI with an explanation. */
 export const meetAnswered = (m: MapAnswers) => (has(m.ownPoi) && has(m.theirPoi)) || ((has(m.ownPoi) || has(m.theirPoi)) && explains(m.meetWhy));
 /** What enriches the map: a POI with an explanation or a measure (one is enough), or a causeway with its source marked. */
-export const addAnswered = (m: MapAnswers) => m.addKind === 'link'
-  ? has(m.linkFrom) && has(m.linkPoi) && m.linkFrom !== m.linkPoi && has(m.linkSource)
-  : has(m.addPoi) && (explains(m.addWhy) || has(m.addMeasure) || (has(m.linkPoi) && has(m.linkSource)));
+export const addAnswered = (m: MapAnswers) => newPois(m).some(poiDone) || linkDone(m);
 export const SOURCE_HE = { personal: 'ניסיון אישי', external: 'ראיה חיצונית' } as const;
-
-/** the suggested causeway's two ends, or empty names when there is none */
-export const addLink = (m: MapAnswers, name = m.addPoi.trim() || 'הנקודה החדשה'): [string, string] =>
-  !m.linkPoi ? ['', ''] : m.addKind === 'link' ? [m.linkFrom, m.linkPoi] : m.linkDir === 'out' ? [name, m.linkPoi] : [m.linkPoi, name];
 
 // ---------- the automatic grade for giving feedback (10% of the course grade): completeness, not quality ----------
 export const GIVING = { rating: 40, meet: 30, add: 30 };
