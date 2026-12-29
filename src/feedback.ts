@@ -32,7 +32,7 @@ export const FEEDBACK_PARTS: FeedbackPart[] = [
 export const ITEM_COUNT = FEEDBACK_PARTS.reduce((n, p) => n + p.items.length, 0); // 11
 export const PEER_SHARE = 0.2;
 export const NOTE_MAX = 1000;
-export const SCALE_LOW = 'לא בכלל';
+export const SCALE_LOW = 'בכלל לא';
 export const SCALE_HIGH = 'במידה רבה';
 
 /** A rating as stored: one score (1 to 5) per item, in the order above. */

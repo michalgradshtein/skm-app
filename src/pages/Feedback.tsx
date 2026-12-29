@@ -66,15 +66,21 @@ export function Feedback() {
       <TopBar />
       <main className="page narrow">
         <h1>משוב להצגות</h1>
-        <p>{closed ? 'ההגשה נסגרה.' : <>אפשר לתת משוב בשיעור, או אחרי צפייה בהקלטה. מגישים עד <strong>{deadlineText(course)}</strong>.</>}</p>
+        {closed ? <p>ההגשה נסגרה.</p> : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <p>אפשר לתת משוב בשיעור, או אחרי צפייה בהקלטה.</p>
+            <p>המשובים שממלאים נשמרים בחשבון שלך.<br />אפשר לעצור, לערוך ולהמשיך, עד ההגשה.</p>
+            <p><strong>יש ללחוץ על כפתור ההגשה כדי שהמשוב שלכם יעבור ממצב טיוטה להגשה שתחשב לכם לציון.</strong></p>
+            <p>ההגשה עד <strong>{deadlineText(course)}</strong>.</p>
+          </div>
+        )}
         {now === own && own && <p className="voice" role="status">הצוות שלך מציג עכשיו. בהצלחה!</p>}
         {!groups ? <p className="muted" role="status">טוען…</p> : order.length === 0 ? (
           <section className="card"><p>המשוב ייפתח כשהצוות הבא יתחיל להציג. אפשר להשאיר את הדף פתוח, והוא יתעדכן לבד.</p></section>
         ) : <>
           <section className="card" aria-labelledby="fb-mine">
             <h2 id="fb-mine">הציון שלך על מתן משוב, עד עכשיו</h2>
-            <p><strong className="big">{round1(mine.grade) || '0'}</strong> מתוך 100 · הוגש ל־{mine.rated} מתוך {mine.of} צוותים</p>
-            <p className="muted">לכל צוות: {GIVING.rating} נקודות על 11 שאלות הדירוג{own ? <>, {GIVING.meet} על "איפה המפות נפגשות" ו־{GIVING.add} על "מה יכול להעשיר את המפה"</> : <> ו־{GIVING.meet + GIVING.add} על "מה יכול להעשיר את המפה"</>}. הציון מתעדכן אחרי כל הגשה, וגם כשצוות נוסף מציג.</p>
+            <p><strong className="big">{round1(mine.grade) || '0'}</strong> מתוך 100 · הוגש ל־{mine.rated} צוותים מתוך {mine.of} צוותים שהציגו</p>
           </section>
           {order.map((id) => {
             const g = groups.find((x) => x.id === id); if (!g) return null;
@@ -136,7 +142,7 @@ function Submitted({ r, hasTeam }: { r: Rating; hasTeam: boolean }) {
 }
 
 function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterName: string; own: string | null }) {
-  const { course, group } = useSession();
+  const { group } = useSession();
   const wide = useWide();
   const [d, setD] = useState<Draft>(() => ({ scores: emptyScores(), note: '', maps: emptyMaps() }));
   const [loaded, setLoaded] = useState(false);
@@ -208,7 +214,6 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
         <div className="fb-col">
           <div className="row between"><h1>{groupTitle(team)}</h1><Link className="btn quiet" to="/feedback">כל הצוותים</Link></div>
           {names.length > 0 && <p className="muted"><bdi>{names.join(', ')}</bdi></p>}
-          <p className="muted">הטיוטה נשמרת לבד בחשבון שלך. אפשר לעצור ולהמשיך ממכשיר אחר, עד {deadlineText(course)}.</p>
           {d.returned && <p className="voice" role="status">המנחה החזירה את המשוב הזה לעריכה. אחרי התיקון צריך להגיש שוב.</p>}
           <FeedbackForm scores={d.scores} note={d.note} showMissing={showMissing} onScores={(scores) => change({ scores })} onNote={(note) => change({ note })}
             noteLabel="הערות לצוות: מה היה חזק, ומה נשאר לך פתוח">
