@@ -17,6 +17,7 @@ with sync_playwright() as p:
     s.locator('.fb-team a').first.click(); s.wait_for_timeout(700)
     print('wide:',s.evaluate("[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.left<-1||r.right>innerWidth+1}).slice(0,6).map(e=>e.tagName+'.'+e.className)"))
     ok('phone: no sideways scroll', s.evaluate('document.documentElement.scrollWidth<=innerWidth'))
+    ok('the research question is shown', s.locator('.fb-question').inner_text()=='איך בינה מלאכותית משנה פגישות צוות?')
     ok('no submit button at the ratings', s.get_by_text('הגשת המשוב',exact=True).count()==0); s.get_by_text('לשתי השאלות הבאות').click(); s.wait_for_timeout(300); ok('step 2: maps, no ratings', s.locator('.fb-mini').count()==2 and s.locator('.fb-opt').count()==0)
     s.go_back(); s.wait_for_timeout(300); ok('back button returns to the ratings', s.locator('.fb-opt').count()==55); s.get_by_text('לשתי השאלות הבאות').click()
     s.get_by_text('הגשת המשוב',exact=True).click(); s.wait_for_timeout(500); ok('cannot submit with empty ratings', s.get_by_text('חסרים עוד 11').count()==1 and s.get_by_role('dialog').count()==0)

@@ -239,3 +239,4 @@ button, input, textarea, select { font-family: inherit; font-size: inherit; colo
 .fb-step { font-weight: 700; color: var(--action); }
 .fb-tip { background: var(--lilac); border-radius: 8px; padding: 10px 12px; font-size: 15px; }
 .fb-second { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--divider); padding-top: 12px; }
+.fb-question { font-size: 18px; font-weight: 700; line-height: 1.45; color: var(--ink); }

@@ -232,7 +232,7 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
             {step === 2 && <button className="link-btn" onClick={() => goTo(1)}>חזרה לדירוג</button>}
           </div>
           {step === 1
-            ? <FeedbackForm scores={d.scores} note={d.note} showMissing={showMissing} onScores={(scores) => change({ scores })} onNote={(note) => change({ note })}
+            ? <FeedbackForm question={team.question} scores={d.scores} note={d.note} showMissing={showMissing} onScores={(scores) => change({ scores })} onNote={(note) => change({ note })}
                 noteLabel="הערות לצוות: מה היה חזק, ומה נשאר לך פתוח" />
             : <MapQuestions value={d.maps} onChange={(maps) => change({ maps })} theirs={theirs} ours={ours} onOpen={wide ? undefined : setMapOpen} />}
           <div className="fb-actions">

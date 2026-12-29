@@ -300,7 +300,7 @@ export function FeedbackTeam() {
         <section className="card" aria-labelledby="mine-h">
           <h2 id="mine-h">הציון שלך</h2>
           <p className="muted small">אותן שאלות. הסטודנטים לא רואים את הציון שלך.</p>
-          <FeedbackForm scores={scores} note={note} showMissing={showMissing} onScores={(s) => change(s, note)} onNote={(n) => change(scores, n)} noteLabel="הערות שלך לצוות" />
+          <FeedbackForm question={g.question} scores={scores} note={note} showMissing={showMissing} onScores={(s) => change(s, note)} onNote={(n) => change(scores, n)} noteLabel="הערות שלך לצוות" />
           <div className="fb-actions">
             <button className="btn" disabled={busy} onClick={save}>{busy ? 'שומר…' : 'שמירת הציון שלי'}</button>
             {dirty && !msg && mine[g.id] && <p className="muted small" style={{ margin: 0 }}>יש שינויים שעוד לא נשמרו.</p>}

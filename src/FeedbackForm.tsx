@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { FEEDBACK_PARTS, ITEM_COUNT, NOTE_MAX, PART_RANGES, SCALE_HIGH, SCALE_LOW } from './feedback';
 
 /** The 11 items, grouped by part, each rated 1 to 5, and a note. Used by students and by the instructor. */
-export function FeedbackForm({ scores, note, onScores, onNote, noteLabel, showMissing }: {
+export function FeedbackForm({ scores, note, onScores, onNote, noteLabel, showMissing, question }: {
+  /** the presenting team's research question, shown above the items about it */
+  question?: string;
   scores: (number | null)[];
   note: string;
   onScores: (s: (number | null)[]) => void;
@@ -17,6 +19,7 @@ export function FeedbackForm({ scores, note, onScores, onNote, noteLabel, showMi
       {FEEDBACK_PARTS.map((part, pi) => (
         <section key={part.title} className="fb-part" aria-labelledby={`fb-part-${pi}`}>
           <h3 id={`fb-part-${pi}`} className="fb-part-title">{part.title}</h3>
+          {pi === 0 && question?.trim() && <p className="fb-question" dir="auto">{question.trim()}</p>}
           {part.items.map((text, k) => {
             const i = PART_RANGES[pi][0] + k;
             const missing = showMissing && scores[i] == null;
