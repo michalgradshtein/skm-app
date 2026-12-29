@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { collection, doc, onSnapshot, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
@@ -121,8 +121,9 @@ export function FeedbackForTeam() {
   if (!team || (!rating && !can)) return <><TopBar /><main className="page narrow"><h1>משוב להצגות</h1><p>{gid === own && team ? 'זה הצוות שלך. המשוב הוא לצוותים האחרים.' : feedbackClosed(course) ? 'ההגשה נסגרה. מה שנשאר בטיוטה לא הוגש.' : 'המשוב לצוות הזה לא פתוח עכשיו. מה שכתבת נשאר בטיוטה.'}</p>{back}</main></>;
   if (rating) return (
     <><TopBar /><main className="page narrow">
-      <div className="row between"><h1>{groupTitle(team)}</h1>{back}</div>
+      <h1>{groupTitle(team)}</h1>
       <p className="fb-done" role="status">המשוב הוגש. תודה!</p>
+      <div className="row"><Link className="btn" to="/feedback">לצוותים האחרים</Link></div>
       <Submitted r={rating} hasTeam={!!own} />
     </main></>
   );
@@ -149,7 +150,15 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
   // two steps: the ratings, then the maps. In the address, so the phone's back button goes from the maps to the ratings.
   const [params, setParams] = useSearchParams();
   const step = params.get('step') === '2' ? 2 : 1;
-  const goTo = (n: 1 | 2) => { void flush(); setErr(''); setParams(n === 2 ? { step: '2' } : {}); window.scrollTo(0, 0); };
+  const { state } = useLocation() as { state: { inForm?: boolean } | null };
+  // going back inside the form uses the history, so the phone's back button never leads forward again
+  const toRatings = () => { if (state?.inForm) nav(-1); else setParams({}, { replace: true }); };
+  const goTo = (n: 1 | 2) => { void flush(); setErr(''); if (n === 2) setParams({ step: '2' }, { state: { inForm: true } }); else toRatings(); window.scrollTo(0, 0); };
+  // the full-screen map is in the address too: the phone's back button closes it and stays in the questions
+  const mapParam = params.get('map');
+  const mapOpen = step === 2 && !wide && (mapParam === 'theirs' || mapParam === 'ours') ? mapParam : null;
+  const setMapOpen = (m: 'theirs' | 'ours') => setParams({ step: '2', map: m }, { state: { inForm: true } });
+  const closeMap = () => { if (state?.inForm) nav(-1); else setParams({ step: '2' }, { replace: true }); };
   const [d, setD] = useState<Draft>(() => ({ scores: emptyScores(), note: '', maps: emptyMaps() }));
   const [loaded, setLoaded] = useState(false);
   const [saveState, setSaveState] = useState<'' | 'saving' | 'saved' | 'failed'>('');
@@ -157,7 +166,6 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [mapOpen, setMapOpen] = useState<'theirs' | 'ours' | null>(null);
   const slow = useSlowNotice(busy);
   const theirMap = useTeamMap(team.id);
   const ownMap = useTeamMap(own);
@@ -201,7 +209,7 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
   const left = d.scores.filter((x) => x == null).length;
   const ask = () => {
     const miss = firstMissing(d.scores);
-    if (miss >= 0) { setShowMissing(true); setErr(left === 1 ? 'חסר עוד מספר אחד. הוא מסומן למעלה.' : `חסרים עוד ${left} מספרים. הם מסומנים למעלה.`); setParams({}); setTimeout(() => scrollToItem(miss), 60); return; }
+    if (miss >= 0) { setShowMissing(true); setErr(left === 1 ? 'חסר עוד מספר אחד. הוא מסומן למעלה.' : `חסרים עוד ${left} מספרים. הם מסומנים למעלה.`); toRatings(); setTimeout(() => scrollToItem(miss), 150); return; }
     setErr(''); setConfirm(true);
   };
   const submit = async () => {
@@ -211,10 +219,11 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
       b.set(r.rating, { scores, note: note.trim(), maps, raterName, raterGroupId: own, submittedAt: serverTimestamp() });
       b.delete(r.draft);
       await b.commit();
+      if (state?.inForm) nav(-1);
     } catch { sent.current = false; dirty.current = true; setConfirm(false); setErr('המשוב לא הוגש. התשובות נשארו כאן. אפשר לבדוק את החיבור ולנסות שוב.'); setBusy(false); }
   };
   const closeConfirm = useCallback(() => setConfirm(false), []);
-  const closeMap = useCallback(() => setMapOpen(null), []);
+  useEffect(() => { if (step === 1) setConfirm(false); }, [step]);
   const pts = givingPoints(d.maps, !!own);
   const lacks = [own && !meetAnswered(d.maps) && `"איפה המפות נפגשות" (${GIVING.meet} נקודות)`, !addAnswered(d.maps) && `"מה יכול להעשיר את המפה" (${own ? GIVING.add : GIVING.meet + GIVING.add} נקודות)`].filter(Boolean) as string[];
   if (!loaded) return <><TopBar /><main className="page"><p className="muted" role="status">טוען…</p></main></>;

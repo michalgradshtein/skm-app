@@ -48,7 +48,9 @@ export function TopBar({ minimal = false }: { minimal?: boolean }) {
           {group && <NavLink to="/map">המפה</NavLink>}
           {group && (course?.reportOn ? <NavLink to="/report">הדוח</NavLink> : <span aria-disabled="true">הדוח</span>)}
           {invited && <NavLink to="/demo">מפת תרגול</NavLink>}
-          {!isInstructor && member && (course?.feedbackOpen || []).some((g) => g !== member.groupId) && <NavLink to="/feedback">משוב</NavLink>}
+          {!isInstructor && member && !member.groupId && <NavLink to="/groups">הקבוצות</NavLink>}
+          {/* from the first presentation on, also after the deadline: what I submitted and my grade stay reachable */}
+          {!isInstructor && member && (course?.feedbackOpened || []).length > 0 && <NavLink to="/feedback">משוב</NavLink>}
           {isInstructor && <NavLink to="/admin">ניהול</NavLink>}
         </nav>
       )}

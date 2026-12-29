@@ -50,6 +50,7 @@ button, input, textarea, select { font-family: inherit; font-size: inherit; colo
 
 /* top bar */
 .topbar { height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 28px; background: var(--paper); border-bottom: 1px solid var(--divider); }
+.topbar.slim { height: 48px; padding: 0 16px; gap: 14px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 700; font-size: 18px; text-decoration: none; }
 .nav { display: flex; gap: 4px; font-size: 15px; }
 .nav a, .nav span { padding: 8px 12px; border-radius: 8px; color: var(--text); text-decoration: none; }
@@ -218,7 +219,10 @@ button, input, textarea, select { font-family: inherit; font-size: inherit; colo
 @media (max-width: 760px) {
   .topbar { gap: 8px; }
   .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .topbar .nav { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  /* the tabs get a row of their own, so all of them are in view */
+  .topbar:has(.nav a) { height: auto; flex-wrap: wrap; padding-top: 8px; row-gap: 4px; }
+  .topbar .nav { order: 3; flex: 1 0 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; justify-content: space-between; gap: 0; font-size: 14.5px; padding-bottom: 6px; }
+  .topbar .nav a, .topbar .nav span { padding: 8px; }
   .topbar .nav a, .topbar .nav span, .topbar .row a { white-space: nowrap; }
   .topbar .row { flex-wrap: nowrap; }
 }
