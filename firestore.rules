@@ -25,6 +25,8 @@ service cloud.firestore {
       function canPlay(g) {
         return (inGroup(g) && course().groupPlay == 'open' && bigEnough(g)) || (signedIn() && active() && isDemo(g));
       }
+      // a team that presented: the whole course can read its map (POIs and causeways only) while giving feedback
+      function presented(g) { return signedIn() && active() && g in course().get('feedbackOpened', []); }
       function canSee(g) { return isInstructor() || inGroup(g) || (signedIn() && isDemo(g)); }
 
       allow read: if signedIn();
@@ -66,7 +68,7 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/courses/$(c)/members/$(request.auth.uid)).data.groupId == null);
 
         match /pois/{p} {
-          allow read: if canSee(g);
+          allow read: if canSee(g) || presented(g);
           allow write: if isInstructor() || canPlay(g);
 
           // Secret ballot on a new name for a POI the group already built on: only the voter reads or writes it.
@@ -80,7 +82,7 @@ service cloud.firestore {
           }
         }
         match /causeways/{k} {
-          allow read: if canSee(g);
+          allow read: if canSee(g) || presented(g);
           allow write: if isInstructor() || canPlay(g);
 
           // Secret ballot: only the voter reads or writes it. Not even the instructor.
@@ -107,6 +109,45 @@ service cloud.firestore {
           allow read: if canSee(g);
           allow write: if isInstructor() || canPlay(g);
         }
+      }
+
+      // Peer feedback on the final presentations (Dec 2026). A team opens when it presents and stays open until one deadline.
+      // Anyone in the course who is not in that team rates it: a draft they can change, then one final submission.
+      // Only the rater and the instructor read it. The instructor's own scores are hers alone.
+      function feedbackOpenFor(g) {
+        return signedIn() && active() && g in course().get('feedbackOpen', []) && myGroup() != g
+          && (course().get('feedbackDeadline', null) == null || request.time < course().feedbackDeadline);
+      }
+      match /feedback/{g} {
+        allow read, write: if isInstructor();
+        match /drafts/{uid} {
+          allow read: if isInstructor() || (signedIn() && request.auth.uid == uid);
+          allow create, update: if isInstructor() || (request.auth.uid == uid && feedbackOpenFor(g)
+            && request.resource.data.keys().hasOnly(['scores', 'note', 'maps', 'returned', 'updatedAt'])
+            && request.resource.data.scores is list && request.resource.data.scores.size() == 11
+            && request.resource.data.note is string && request.resource.data.note.size() <= 1000
+            && request.resource.data.maps is map && request.resource.data.maps.size() <= 12);
+          allow delete: if isInstructor() || (signedIn() && request.auth.uid == uid);
+        }
+        match /ratings/{uid} {
+          function s(i) { return request.resource.data.scores[i] is int && request.resource.data.scores[i] >= 1 && request.resource.data.scores[i] <= 5; }
+          allow read: if isInstructor() || (signedIn() && request.auth.uid == uid);
+          // submitting is final: a student creates, never updates
+          allow create: if signedIn() && request.auth.uid == uid && feedbackOpenFor(g)
+            && request.resource.data.keys().hasOnly(['scores', 'note', 'maps', 'raterName', 'raterGroupId', 'submittedAt'])
+            && request.resource.data.raterGroupId == myGroup()
+            && request.resource.data.scores is list && request.resource.data.scores.size() == 11
+            && s(0) && s(1) && s(2) && s(3) && s(4) && s(5) && s(6) && s(7) && s(8) && s(9) && s(10)
+            && request.resource.data.note is string && request.resource.data.note.size() <= 1000
+            && request.resource.data.maps is map && request.resource.data.maps.size() <= 12
+            && request.resource.data.raterName is string && request.resource.data.raterName.size() <= 100;
+          // the instructor marks a map answer as not counted, or returns the feedback for editing (deletes it, keeps a draft)
+          allow update: if isInstructor() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voidMeet', 'voidAdd']);
+          allow delete: if isInstructor();
+        }
+      }
+      match /feedbackMine/{g} {
+        allow read, write: if isInstructor();
       }
 
       // Individual Zone: the student and the instructor (instructor writes only notes)

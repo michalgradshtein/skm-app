@@ -31,6 +31,14 @@ export interface Course {
   surpriseOn?: boolean;
   /** when the current group-play session was opened (for the recap) */
   playOpenedAt?: Timestamp;
+  /** peer feedback on the final presentations: the teams open for feedback (from their presentation until the deadline) */
+  feedbackOpen?: string[];
+  /** every team that was ever opened for feedback (for the share of teams each student rated) */
+  feedbackOpened?: string[];
+  /** one submission deadline for all teams */
+  feedbackDeadline?: Timestamp;
+  /** the team opened last and when (ms): shown first as "presenting now" for a while */
+  feedbackNow?: { id: string; at: number } | null;
 }
 
 /** An intervention idea at a leverage point, shared with the whole group (report, Release 2; changes ADR 14) */

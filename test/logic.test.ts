@@ -4,6 +4,7 @@ import { decide } from '../src/discussion.ts';
 import { findLoops, starred, loopClosedBy } from '../src/graph.ts';
 import { groupScore, rankOf } from '../src/score.ts';
 import { analyzeMap, quadrantOf } from '../src/report.ts';
+import { teamResult, givingGrade, givingPoints, readMaps, meetAnswered, addAnswered, deadlineText, partMeans, pointsFromMeans, validScores, ITEM_COUNT, FEEDBACK_PARTS } from '../src/feedback.ts';
 import { sessionRecap, teamGoal, pickSurprise, SURPRISES, countHe } from '../src/game.ts';
 let fail = 0;
 const ok = (name: string, cond: boolean) => { console.log((cond ? 'PASS ' : 'FAIL ') + name); if (!cond) fail++; };
@@ -104,6 +105,39 @@ ok('no star when one is fog', !S.has('e'));
   { const k = pickSurprise(SURPRISES.map((x) => x.key)).key; ok('surprise: starts over after all were used', SURPRISES.some((s) => s.key === k)); }
   ok('countHe: Hebrew number words', countHe(1, 'כוכב', 'כוכבים', false) === 'כוכב אחד' && countHe(2, 'נקודה', 'נקודות', true) === 'שתי נקודות' && countHe(12, 'x', 'קשרים', false) === '12 קשרים');
 }
+// peer feedback on the final presentations (Dec 2026)
+{
+  const all = (v: number) => Array.from({ length: ITEM_COUNT }, () => v);
+  ok('feedback: 11 items, weights sum to 100', ITEM_COUNT === 11 && FEEDBACK_PARTS.reduce((s, p) => s + p.weight, 0) === 100);
+  ok('feedback: all 5 = 100 points, all 1 = 20', pointsFromMeans(partMeans(all(5))) === 100 && Math.abs(pointsFromMeans(partMeans(all(1))) - 20) < 1e-9);
+  ok('feedback: valid scores', validScores(all(3)) && !validScores([...all(3).slice(0, 10)]) && !validScores([...all(3).slice(0, 10), 6]) && !validScores([...all(3).slice(0, 10), 2.5]));
+  const team: Record<string, string | null> = { a: 'g2', b: 'g3', c: 'g1', d: null };
+  const of = (u: string) => team[u];
+  const R = [{ uid: 'a', scores: all(5), raterGroupId: 'g2' }, { uid: 'b', scores: all(3), raterGroupId: 'g3' }, { uid: 'c', scores: all(1), raterGroupId: 'g1' }, { uid: 'd', scores: all(4), raterGroupId: null }];
+  const r = teamResult('g1', R, all(4), of);
+  ok('feedback: own team left out, no-team rater counted', r.count === 3 && r.excluded === 1);
+  ok('feedback: peers mean 4 -> 80 points', Math.abs((r.peerPoints ?? 0) - 80) < 1e-9);
+  ok('feedback: final = 0.2*80 + 0.8*80 = 80', Math.abs((r.final ?? 0) - 80) < 1e-9);
+  const r2 = teamResult('g1', [{ uid: 'a', scores: all(5), raterGroupId: 'g2' }], all(3), of);
+  ok('feedback: final = 0.2*100 + 0.8*60 = 68', Math.abs((r2.final ?? 0) - 68) < 1e-9);
+  ok('feedback: no instructor score -> no final', teamResult('g1', R, null, of).final === null);
+  ok('feedback: no peers -> instructor alone', teamResult('g1', [], all(3), of).final === 60);
+  team.a = 'g1';
+  ok('feedback: rater who moved into the team is left out', teamResult('g1', R, null, of).count === 2);
+  // a part counts by its own weight: 5 on insights only (40), 1 elsewhere -> 40 + 0.2*60 = 52
+  const mixed = [1, 1, 1, 1, 5, 5, 5, 1, 1, 1, 1];
+  ok('feedback: part weights', Math.abs(pointsFromMeans(partMeans(mixed)) - 52) < 1e-9);
+  const full = readMaps({ meet: 'yes', ownPoi: 'a', theirPoi: 'b', addPoi: 'x' }), none = readMaps({});
+  ok('giving: ratings only = 40, one part of each map question = 100', givingPoints(none, true) === 40 && givingPoints(full, true) === 100);
+  ok('giving: yes/no alone is not an answer; measure alone is', !meetAnswered(readMaps({ meet: 'yes' })) && addAnswered(readMaps({ addMeasure: 'סקר' })) && !addAnswered(readMaps({ addPoi: '  ' })));
+  ok('giving: marked as not counted', givingPoints(full, true, { meet: true }) === 70 && givingPoints(full, true, { add: true }) === 70);
+  ok('giving: no team, second question counts 60', givingPoints(readMaps({ addPoi: 'x' }), false) === 100 && givingPoints(none, false) === 40);
+  const opened = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'g9'];
+  const pts = Object.fromEntries(opened.slice(1).map((g, i) => [g, i < 6 ? 100 : 40]));
+  ok('giving: the example in the spec = 85, own team left out', givingGrade('g1', opened, pts).grade === 85 && givingGrade('g1', opened, pts).of === 8);
+  ok('giving: a team with no feedback counts 0', givingGrade(null, ['g1', 'g2'], { g1: 100 }).grade === 50 && givingGrade('g1', ['g1'], {}).grade === null);
+  ok('deadline in Israel time', deadlineText(null).includes('20 בינואר') && /9:00/.test(deadlineText(null)));
+}
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
 
 // ---- editing the source of an existing causeway ----
@@ -126,3 +160,4 @@ console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
   is((causewayEdit({ ...base, status: 'parked' }, { ...F, to: 'c' }) as Record<string, unknown>).status, 'parked', 'parked stays parked');
   console.log('causeway edit: ok');
 }
+

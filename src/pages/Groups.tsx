@@ -3,7 +3,7 @@ import { collection, doc, increment, onSnapshot, runTransaction } from 'firebase
 import { useNavigate } from 'react-router-dom';
 import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
-import { Dialog, TopBar } from '../ui';
+import { Dialog, FeedbackBanner, TopBar } from '../ui';
 import { GROUP_SIZE, type Group } from '../types';
 
 export function groupTitle(g: Pick<Group, 'number' | 'name'>) {
@@ -50,6 +50,7 @@ export function Groups() {
     <>
       <TopBar />
       <main className="page">
+        <FeedbackBanner />
         <h1>בחירת קבוצה</h1>
         <p>בוחרים קבוצה אחת, והיא נשארת עד סוף הקורס. צריך לעבור? המנחה יכולה להעביר.</p>
         {groups && groups.length === 0 && <p className="muted">עוד אין קבוצות. הן ייפתחו בקרוב.</p>}

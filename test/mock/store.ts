@@ -9,7 +9,7 @@ const dec = (v: Json): Json => v && typeof v === 'object' && '__ts' in v ? new T
 let docs: Record<string, Json> = {};
 let rt: Record<string, Json> = {};
 function load() { try { const raw = JSON.parse(localStorage.getItem(KEY) || '{}'); docs = dec(raw.docs || {}); rt = raw.rt || {}; } catch { docs = {}; rt = {}; } }
-function save() { localStorage.setItem(KEY, JSON.stringify({ docs: enc(docs), rt })); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ docs: enc(docs), rt })); } catch { /* no storage: keep it in memory */ } }
 load();
 const listeners = new Set<() => void>();
 export function onChange(fn: () => void) { listeners.add(fn); return () => listeners.delete(fn); }

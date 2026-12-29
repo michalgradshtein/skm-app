@@ -12,6 +12,8 @@ import { useHealZone } from './heal';
 import { Details } from './pages/Details';
 import { ReportPage } from './pages/Report';
 import { ScoreSync } from './ScoreParts';
+import { Feedback, FeedbackForTeam } from './pages/Feedback';
+import { FeedbackAdmin, FeedbackTeam } from './pages/FeedbackAdmin';
 
 function Gate() {
   const { ready, user, member, course, isInstructor, expired, workOpen, idNumber, detailsReady } = useSession();
@@ -28,6 +30,8 @@ function Gate() {
         <Route path="/admin/zones" element={<Zones />} />
         <Route path="/admin/map/:gid" element={<InstructorMap />} />
         <Route path="/admin/report/:gid" element={<InstructorReport />} />
+        <Route path="/admin/feedback" element={<FeedbackAdmin />} />
+        <Route path="/admin/feedback/:gid" element={<FeedbackTeam />} />
         <Route path="/demo" element={<MapPage demo />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>
@@ -46,6 +50,8 @@ function Gate() {
       <Routes>
         <Route path="/demo" element={<MapPage demo />} />
         <Route path="/groups" element={<Groups />} />
+        <Route path="/feedback" element={<Feedback />} />
+        <Route path="/feedback/:gid" element={<FeedbackForTeam />} />
         <Route path="/details" element={<Details />} />
         <Route path="*" element={<Navigate to="/groups" replace />} />
       </Routes>
@@ -54,6 +60,8 @@ function Gate() {
   return (
     <Routes>
       <Route path="/group" element={<GroupHome />} />
+      <Route path="/feedback" element={<Feedback />} />
+      <Route path="/feedback/:gid" element={<FeedbackForTeam />} />
       <Route path="/details" element={<Details />} />
       {workOpen && <>
         <Route path="/me" element={<MyZone />} />

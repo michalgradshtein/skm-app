@@ -1,3 +1,4 @@
+import { deadlineText, feedbackClosed } from './feedback';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import { doc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
@@ -37,7 +38,7 @@ export function TopBar({ minimal = false }: { minimal?: boolean }) {
   const invited = useDemoInvite();
   return (
     <header className="topbar">
-      <Link to="/" className="brand"><Mark />מיפוי ידע אסטרטגי</Link>
+      <Link to="/" className="brand"><Mark /><span className="brand-name">מיפוי ידע אסטרטגי</span></Link>
       {minimal ? (
         <span className="muted">השלכות הבינה המלאכותית על תקשורת בארגונים</span>
       ) : (
@@ -47,6 +48,7 @@ export function TopBar({ minimal = false }: { minimal?: boolean }) {
           {group && <NavLink to="/map">המפה</NavLink>}
           {group && (course?.reportOn ? <NavLink to="/report">הדוח</NavLink> : <span aria-disabled="true">הדוח</span>)}
           {invited && <NavLink to="/demo">מפת תרגול</NavLink>}
+          {!isInstructor && member && (course?.feedbackOpen || []).some((g) => g !== member.groupId) && <NavLink to="/feedback">משוב</NavLink>}
           {isInstructor && <NavLink to="/admin">ניהול</NavLink>}
         </nav>
       )}
@@ -120,5 +122,18 @@ export function QuestionDialog({ groupId, current, onClose }: { groupId: string;
       <label className="field">שאלת החקר<textarea dir="auto" rows={3} maxLength={200} value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className="row"><button className="btn" disabled={busy} onClick={save}>שמירה</button><button className="btn quiet" onClick={onClose}>ביטול</button></div>
     </Dialog>
+  );
+}
+
+/** Peer feedback is open: shown on the group page and the groups board until the deadline. */
+export function FeedbackBanner() {
+  const { course, member } = useSession();
+  if (!member || !(course?.feedbackOpen || []).some((g) => g !== member.groupId) || feedbackClosed(course)) return null;
+  return (
+    <section className="card primary" aria-labelledby="fb-banner-h">
+      <h2 id="fb-banner-h" style={{ margin: 0 }}>המשוב להצגות פתוח</h2>
+      <p>אפשר לתת משוב בשיעור או אחרי צפייה בהקלטה. מגישים עד {deadlineText(course)}.</p>
+      <div className="row"><Link className="btn" to="/feedback">למשוב</Link></div>
+    </section>
   );
 }

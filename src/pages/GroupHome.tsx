@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { arrayUnion, collection, doc, onSnapshot, query, serverTimestamp, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
-import { Dialog, initials, TopBar, useDemoInvite } from '../ui';
+import { Dialog, FeedbackBanner, initials, TopBar, useDemoInvite } from '../ui';
 import { groupTitle } from './Groups';
 import { useMyPresence, usePresence } from '../presence';
 import { GROUP_SIZE, type Member, type ZonePoi } from '../types';
@@ -99,6 +99,7 @@ export function GroupHome() {
           ))}
         </div>
 
+        <FeedbackBanner />
         {invited && (
           <section className="card primary" aria-labelledby="demo-inv-h">
             <h2 id="demo-inv-h" style={{ margin: 0 }}>הוזמנת למפת התרגול</h2>

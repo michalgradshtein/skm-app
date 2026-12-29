@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { collection, deleteDoc, deleteField, doc, getDocs, onSnapshot, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, increment, writeBatch } from 'firebase/firestore';
 import { db, INSTRUCTOR_EMAIL } from '../firebase';
 import { coursePath, useSession } from '../session';
+import { Link } from 'react-router-dom';
 import { Dialog, TopBar } from '../ui';
 import { groupTitle } from './Groups';
 import { GROUP_SIZE, type Group, type GroupPlay, type Member } from '../types';
@@ -172,6 +173,12 @@ export function Admin() {
             <button className="btn quiet" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? 'הועתק' : 'העתקה'}</button>
           </div>
           <p className="muted">שולחים לסטודנטים. הם נכנסים עם הג׳ימייל ובוחרים קבוצה.</p>
+        </section>
+
+        <section className="card">
+          <h2>משוב עמיתים: הצגה להנהלה{(course.feedbackOpen || []).length > 0 && <Status tone="on">{(course.feedbackOpen || []).length === 1 ? 'צוות אחד פתוח' : `${(course.feedbackOpen || []).length} צוותים פתוחים`}</Status>}</h2>
+          <p className="muted">פותחים משוב לכל צוות כשהוא מציג. שם גם הציון שלך, ממוצע העמיתים וציון ההצגה.</p>
+          <div className="row"><Link className="btn" to="/admin/feedback">למשוב העמיתים</Link></div>
         </section>
 
         <section className="card">
