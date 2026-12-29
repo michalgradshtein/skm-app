@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useLocation } from 'react-router-dom';
 import { collection, doc, onSnapshot, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { db, COURSE_ID, INSTRUCTOR_EMAIL } from '../firebase';
 import { coursePath, useSession } from '../session';
@@ -140,6 +140,7 @@ export function FeedbackAdmin() {
                 <div className="row">
                   {isOpen ? <button className="btn secondary" onClick={() => set(g.id, false, touched(g.id))}>סגירה</button>
                     : <button className="btn" onClick={() => set(g.id, true)}>{opened.includes(g.id) ? 'פתיחה מחדש' : 'פתיחת המשוב'}</button>}
+                  {r.count ? <Link className="btn quiet" to={`/admin/feedback/${g.id}#peers`}>ציוני העמיתים</Link> : <button className="btn quiet" disabled>ציוני העמיתים</button>}
                   <Link className="btn quiet" to={`/admin/feedback/${g.id}`}>הציון שלי והפירוט</Link>
                 </div>
               </div>
@@ -179,7 +180,7 @@ export function FeedbackAdmin() {
 }
 
 function VoidButton({ on, onClick }: { on: boolean; onClick: () => void }) {
-  return <button className="btn quiet" aria-pressed={on} onClick={onClick}>{on ? 'לא נספר · ביטול' : 'לא נספר'}</button>;
+  return <button className="btn quiet" aria-pressed={on} onClick={onClick}>{on ? 'התשובה לא נספרת · ביטול' : 'לא לספור את התשובה'}</button>;
 }
 
 /** one deadline for all teams, in Israel time as the instructor's computer shows it */
@@ -225,6 +226,11 @@ export function FeedbackTeam() {
     if (d) { setScores(d.s); setNote(d.n); setDirty(true); }
     else if (first) { setScores(first.scores); setNote(first.note); }
   }, [first, key]);
+
+  // "ציוני העמיתים" in the teams list opens this page at the table
+  const { hash } = useLocation(); const jumped = useRef(false);
+  const some = (ratings[gid] || []).length > 0;
+  useEffect(() => { if (hash === '#peers' && g && some && !jumped.current) { jumped.current = true; document.getElementById('peers')?.scrollIntoView(); } }, [hash, g, some]);
 
   if (!g) return <><TopBar /><main className="page"><p className="muted" role="status">טוען…</p></main></>;
   const r = results[g.id];
@@ -276,6 +282,16 @@ export function FeedbackTeam() {
           </table>
         </section>
 
+        <section className="card" id="peers" aria-labelledby="peers-h">
+          <h2 id="peers-h">ציוני העמיתים</h2>
+          <p className="muted small">מה נתן כל סטודנט לצוות. לכל חלק: ממוצע השאלות שלו, מ־1 עד 5. רק את רואה את השמות.</p>
+          {rs.length === 0 ? <p className="muted">עוד אין ציונים.</p> : <div style={{ overflowX: 'auto' }}><table className="fb-table">
+            <thead><tr><th>שם</th>{FEEDBACK_PARTS.map((p) => <th key={p.title}>{p.title}</th>)}<th>ציון מתוך 100</th></tr></thead>
+            <tbody>{[...rs].sort((a, b) => (a.raterName || '').localeCompare(b.raterName || '', 'he')).map((x) => { const pm = partMeans(x.scores); return (
+              <tr key={x.uid}><td>{x.raterName || 'סטודנט'}</td>{pm.map((v, i) => <td key={i}>{round1(v)}</td>)}<td><strong>{round1(pm.reduce((t, v, i) => t + (v / 5) * FEEDBACK_PARTS[i].weight, 0))}</strong></td></tr>); })}</tbody>
+          </table></div>}
+        </section>
+
         <section className="card" aria-labelledby="notes-h">
           <h2 id="notes-h">הערות העמיתים</h2>
           <p className="muted small">רק את רואה אותן.</p>
@@ -288,7 +304,7 @@ export function FeedbackTeam() {
 
         <section className="card" aria-labelledby="maps-h">
           <h2 id="maps-h">התשובות על המפות</h2>
-          <p className="muted small">תשובה נספרת לבד כשיש בה נקודת עניין עם הסבר או מדידה, או קשר. אם היא ריקה מתוכן, אפשר לסמן שהיא לא נספרת, והציון של מי שכתב מתעדכן.</p>
+          <p className="muted small">תשובה נספרת לבד כשיש בה נקודת עניין עם הסבר או מדידה, או קשר. אין בה תוכן אמיתי? "לא לספור את התשובה" מוריד את הנקודות שלה, והציון של מי שכתב מתעדכן.</p>
           {rs.length === 0 ? <p className="muted">עוד אין תשובות.</p> : <ul className="fb-notes">{rs.map((x) => { const m = readMaps(x.maps); return (
             <li key={x.uid}>
               <div className="row between"><strong>{x.raterName || 'סטודנט'} · {teamTitle(teamOf(x.uid) ?? x.raterGroupId)}</strong><button className="link-btn" onClick={() => giveBack(x)}>החזרה לעריכה</button></div>

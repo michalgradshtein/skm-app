@@ -70,7 +70,7 @@ export function Feedback() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <p>אפשר לתת משוב בשיעור, או אחרי צפייה בהקלטה.</p>
             <p>המשובים שממלאים נשמרים בחשבון שלך.<br />אפשר לעצור, לערוך ולהמשיך, עד ההגשה.</p>
-            <p><strong>יש ללחוץ על כפתור ההגשה כדי שהמשוב שלכם יעבור ממצב טיוטה להגשה שתחשב לכם לציון.</strong></p>
+            <p><strong>יש ללחוץ על כפתור ההגשה כדי שהמשוב שלך יעבור ממצב טיוטה להגשה שתיחשב לציון.</strong></p>
             <p>ההגשה עד <strong>{deadlineText(course)}</strong>.</p>
           </div>
         )}
@@ -78,10 +78,6 @@ export function Feedback() {
         {!groups ? <p className="muted" role="status">טוען…</p> : order.length === 0 ? (
           <section className="card"><p>המשוב ייפתח כשהצוות הבא יתחיל להציג. אפשר להשאיר את הדף פתוח, והוא יתעדכן לבד.</p></section>
         ) : <>
-          <section className="card" aria-labelledby="fb-mine">
-            <h2 id="fb-mine">הציון שלך על מתן משוב, עד עכשיו</h2>
-            <p><strong className="big">{round1(mine.grade) || '0'}</strong> מתוך 100 · הוגש ל־{mine.rated} צוותים מתוך {mine.of} צוותים שהציגו</p>
-          </section>
           <h2 style={{ fontSize: 21, margin: '6px 0 -8px' }}>{closed ? 'הצוותים שהציגו' : 'צוותים פתוחים למשוב'}</h2>
           {order.map((id) => {
             const g = groups.find((x) => x.id === id); if (!g) return null;
@@ -99,6 +95,10 @@ export function Feedback() {
               </article>
             );
           })}
+          <section className="card" aria-labelledby="fb-mine">
+            <h2 id="fb-mine">הציון שלך על מתן משוב, עד עכשיו</h2>
+            <p><strong className="big">{round1(mine.grade) || '0'}</strong> מתוך 100 · הוגש ל־{mine.rated} צוותים מתוך {mine.of} צוותים שהציגו</p>
+          </section>
         </>}
       </main>
     </>
@@ -238,6 +238,7 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
           {d.returned && <p className="voice" role="status">המנחה החזירה את המשוב הזה לעריכה. אחרי התיקון צריך להגיש שוב.</p>}
           <div className="row between">
             <p className="fb-step">שלב {step} מתוך 2: {step === 1 ? 'דירוג ההצגה' : own ? 'שתי שאלות על המפות' : 'שאלה על המפה'}</p>
+            {step === 1 && <span className="muted small">דורגו {ITEM_COUNT - left} מתוך {ITEM_COUNT}</span>}
             {step === 2 && <button className="link-btn" onClick={() => goTo(1)}>חזרה לדירוג</button>}
           </div>
           {step === 1
@@ -246,7 +247,7 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
             : <MapQuestions value={d.maps} onChange={(maps) => change({ maps })} theirs={theirs} ours={ours} onOpen={wide ? undefined : setMapOpen} />}
           <div className="fb-actions">
             <div className="row" style={{ flexWrap: 'nowrap' }}>
-              {step === 1 ? <button className="btn" onClick={() => goTo(2)}>{own ? 'לשתי השאלות הבאות' : 'לשאלה הבאה'}</button>
+              {step === 1 ? <button className="btn" onClick={() => goTo(2)}>{own ? 'לשאלות על המפות' : 'לשאלה על המפה'}</button>
                 : <button className="btn" onClick={ask}>הגשת המשוב</button>}
               <button className="btn secondary" onClick={saveDraft}>שמירה כטיוטה</button>
               {step === 2 && <button className="btn secondary fb-mapbtn" onClick={() => setMapOpen('theirs')}>המפות</button>}

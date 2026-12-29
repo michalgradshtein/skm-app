@@ -100,7 +100,7 @@ function ReadMap({ map }: { map: TeamMap }) {
       </div>
       <div className="fb-map-info" aria-live="polite">
         {P ? <><strong><bdi>{P.name}</bdi></strong>{P.explanation && <span>{P.explanation}</span>}{P.measure && <span className="muted">איך מודדים: {P.measure}</span>}</>
-          : E ? <><strong><Sentence from={name(E.from)} to={name(E.to)} sign={E.sign} /></strong>{E.why && <span>{E.why}</span>}{E.status === 'fog' && <span className="muted">בערפל: הקבוצה עוד לא הכריעה.</span>}</>
+          : E ? <><strong><Sentence from={name(E.from)} to={name(E.to)} sign={E.sign} /></strong>{E.why && <span>{E.why}</span>}{E.status === 'fog' && <span className="muted">בערפל: הצוות עוד לא הכריע.</span>}</>
           : <span className="muted">לחיצה על נקודת עניין או על חץ מציגה את ההסבר.</span>}
       </div>
       <details className="sr-map"><summary className="small">המפה כרשימה</summary>
@@ -142,10 +142,10 @@ function NewPoiFields({ name, why, measure, onName, onWhy, onMeasure }: { name: 
 
 function SignPick({ m, set }: { m: MapAnswers; set: (x: Partial<MapAnswers>) => void }) {
   return (
-    <div className="row" role="group" aria-label="סוג הקשר">
+    <div className="field" role="group" aria-label="איך?">איך?<div className="row">
       <button type="button" className="chip up" aria-pressed={m.linkSign === '+'} onClick={() => set({ linkSign: '+' })}>מגביר</button>
       <button type="button" className="chip down" aria-pressed={m.linkSign === '-'} onClick={() => set({ linkSign: '-' })}>מחליש</button>
-    </div>
+    </div></div>
   );
 }
 
@@ -190,8 +190,8 @@ export function MapQuestions({ value: m, onChange, theirs: T, ours: O, onOpen }:
               <button type="button" key={v} role="radio" aria-checked={m.meet === v} aria-pressed={m.meet === v} className="chip" onClick={() => set({ meet: v })}>{t}</button>))}
           </div>
           {m.meet && <>
-            <PoiSelect label={m.meet === 'yes' ? `הנקודה במפה של ${O.name} (הצוות שלך)` : `נקודה במפה של ${O.name} (הצוות שלך) שיכולה להתחבר`} value={m.ownPoi} pois={ours.pois} onChange={(v) => set({ ownPoi: v })} />
-            <PoiSelect label={m.meet === 'yes' ? `הנקודה במפה של ${T.name} (הצוות שהציג)` : `הנקודה במפה של ${T.name} (הצוות שהציג) שהיא תתחבר אליה`} value={m.theirPoi} pois={theirs.pois} onChange={(v) => set({ theirPoi: v })} />
+            <PoiSelect label={m.meet === 'yes' ? `הנקודה במפה של ${O.name} (הצוות שלך)` : `איזו נקודה במפה של ${O.name} (הצוות שלך) יכולה להתחבר?`} value={m.ownPoi} pois={ours.pois} onChange={(v) => set({ ownPoi: v })} />
+            <PoiSelect label={m.meet === 'yes' ? `הנקודה במפה של ${T.name} (הצוות שהציג)` : `לאיזו נקודה במפה של ${T.name} (הצוות שהציג)?`} value={m.theirPoi} pois={theirs.pois} onChange={(v) => set({ theirPoi: v })} />
             <label className="field">{m.meet === 'yes' ? 'למה זו אותה נקודה?' : 'איך הן היו מתחברות, ולמה?'}
               <textarea dir="auto" rows={3} maxLength={600} value={m.meetWhy} onChange={(e) => set({ meetWhy: e.target.value })} /></label>
             <Parts parts={meetParts(m)} counts={meetAnswered(m)} need="כדי שהתשובה תיספר: נקודה מכל מפה, או נקודה אחת עם הסבר" />
@@ -210,12 +210,12 @@ export function MapQuestions({ value: m, onChange, theirs: T, ours: O, onOpen }:
           <NewPoiFields name={m.addPoi} why={m.addWhy} measure={m.addMeasure} onName={(v) => rename('addPoi', v)} onWhy={(v) => set({ addWhy: v })} onMeasure={(v) => set({ addMeasure: v })} />
           {twoPois ? <div className="fb-second"><strong>עוד נקודת עניין</strong>
             <NewPoiFields name={m.addPoi2} why={m.addWhy2} measure={m.addMeasure2} onName={(v) => rename('addPoi2', v)} onWhy={(v) => set({ addWhy2: v })} onMeasure={(v) => set({ addMeasure2: v })} />
-          </div> : m.addPoi.trim() && <button type="button" className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setSecond(true)}>+ עוד נקודת עניין (רשות)</button>}
+          </div> : m.addPoi.trim() && <button type="button" className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setSecond(true)}>+ עוד נקודת עניין (לא חובה)</button>}
         </> : <>
-          <p className="fb-tip"><strong>הקשר הוא בין נקודות שעוד לא על המפה?</strong> מספיק להוסיף נקודת עניין אחת. אפשר גם להוסיף את שתי הנקודות תחת "נקודת עניין חדשה", ואז לבחור אותן כאן ולחבר ביניהן.</p>
-          <PoiSelect label="כשהנקודה הזו עולה" value={m.linkFrom} pois={theirs.pois} mine={mine} mapName={T.name} onChange={(v) => set({ linkFrom: v })} />
+          <p className="fb-tip"><strong>הנקודות עוד לא על המפה?</strong> מוסיפים אותן קודם תחת "נקודת עניין חדשה", ואז מחברים ביניהן כאן. גם נקודה חדשה אחת מספיקה.</p>
+          <PoiSelect label="מה משפיע?" value={m.linkFrom} pois={theirs.pois} mine={mine} mapName={T.name} onChange={(v) => set({ linkFrom: v })} />
           <SignPick m={m} set={set} />
-          <PoiSelect label="מה קורה לנקודה הזו?" value={m.linkPoi} pois={theirs.pois} mine={mine} mapName={T.name} onChange={(v) => set({ linkPoi: v })} />
+          <PoiSelect label="על מה?" value={m.linkPoi} pois={theirs.pois} mine={mine} mapName={T.name} onChange={(v) => set({ linkPoi: v })} />
           {m.linkFrom && m.linkPoi && (m.linkFrom === m.linkPoi ? <p className="error">צריך שתי נקודות שונות.</p> : <p className="fb-sentence" aria-live="polite"><Sentence from={m.linkFrom} to={m.linkPoi} sign={m.linkSign} /></p>)}
           <SourcePick m={m} set={set} />
         </>}

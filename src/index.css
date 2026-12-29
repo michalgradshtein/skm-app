@@ -235,7 +235,7 @@ button, input, textarea, select { font-family: inherit; font-size: inherit; colo
 .fb-map-title { margin: 0; font-size: 16px; color: var(--ink); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .fb-map-title .muted { font-weight: 400; font-size: 14px; }
 .fb-mini { display: flex; flex-direction: column; gap: 6px; }
-.fb-mini .fb-map-box { height: 230px; min-height: 0; flex: none; }
+.fb-mini .fb-map-box { height: 180px; min-height: 0; flex: none; }
 .fb-mini-open { position: absolute; inset: 0; z-index: 3; width: 100%; background: transparent; border: 0; cursor: pointer; display: flex; align-items: flex-end; justify-content: flex-end; padding: 8px; }
 .fb-mini-open span { background: var(--surface); border: 1px solid var(--faded-line); border-radius: 4px; padding: 5px 12px; font-size: 14px; color: var(--ink); }
 .fb-write .fb-actions .btn { padding: 0 10px; white-space: nowrap; flex: 1 1 auto; }
