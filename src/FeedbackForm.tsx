@@ -1,10 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { FEEDBACK_PARTS, ITEM_COUNT, NOTE_MAX, PART_RANGES, SCALE_HIGH, SCALE_LOW } from './feedback';
 
 /** The 11 items, grouped by part, each rated 1 to 5, and a note. Used by students and by the instructor. */
-export function FeedbackForm({ scores, note, onScores, onNote, noteLabel, showMissing, children }: {
-  /** between the ratings and the note: the questions about the maps */
-  children?: ReactNode;
+export function FeedbackForm({ scores, note, onScores, onNote, noteLabel, showMissing }: {
   scores: (number | null)[];
   note: string;
   onScores: (s: (number | null)[]) => void;
@@ -40,7 +38,6 @@ export function FeedbackForm({ scores, note, onScores, onNote, noteLabel, showMi
           })}
         </section>
       ))}
-      {children}
       <label className="field">{noteLabel}
         <textarea dir="auto" rows={4} maxLength={NOTE_MAX} value={note} onChange={(e) => onNote(e.target.value)} />
         <span className="hint">לא חובה.</span>

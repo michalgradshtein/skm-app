@@ -236,3 +236,4 @@ button, input, textarea, select { font-family: inherit; font-size: inherit; colo
 .fb-mini-open span { background: var(--surface); border: 1px solid var(--faded-line); border-radius: 4px; padding: 5px 12px; font-size: 14px; color: var(--ink); }
 .fb-write .fb-actions .btn { padding: 0 10px; white-space: nowrap; flex: 1 1 auto; }
 .fb-write .fb-actions .fb-mapbtn { flex: 0 0 auto; }
+.fb-step { font-weight: 700; color: var(--action); }

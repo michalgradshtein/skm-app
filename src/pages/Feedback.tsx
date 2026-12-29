@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { collection, doc, onSnapshot, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { coursePath, useSession } from '../session';
@@ -146,6 +146,10 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
   const { group } = useSession();
   const wide = useWide();
   const nav = useNavigate();
+  // two steps: the ratings, then the maps. In the address, so the phone's back button goes from the maps to the ratings.
+  const [params, setParams] = useSearchParams();
+  const step = params.get('step') === '2' ? 2 : 1;
+  const goTo = (n: 1 | 2) => { void flush(); setErr(''); setParams(n === 2 ? { step: '2' } : {}); window.scrollTo(0, 0); };
   const [d, setD] = useState<Draft>(() => ({ scores: emptyScores(), note: '', maps: emptyMaps() }));
   const [loaded, setLoaded] = useState(false);
   const [saveState, setSaveState] = useState<'' | 'saving' | 'saved' | 'failed'>('');
@@ -197,7 +201,7 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
   const left = d.scores.filter((x) => x == null).length;
   const ask = () => {
     const miss = firstMissing(d.scores);
-    if (miss >= 0) { setShowMissing(true); setErr(left === 1 ? 'חסר עוד מספר אחד. הוא מסומן למעלה.' : `חסרים עוד ${left} מספרים. הם מסומנים למעלה.`); scrollToItem(miss); return; }
+    if (miss >= 0) { setShowMissing(true); setErr(left === 1 ? 'חסר עוד מספר אחד. הוא מסומן למעלה.' : `חסרים עוד ${left} מספרים. הם מסומנים למעלה.`); setParams({}); setTimeout(() => scrollToItem(miss), 60); return; }
     setErr(''); setConfirm(true);
   };
   const submit = async () => {
@@ -223,18 +227,23 @@ function Write({ team, uid, raterName, own }: { team: Group; uid: string; raterN
           <div className="row between"><h1>{groupTitle(team)}</h1><Link className="btn quiet" to="/feedback">כל הצוותים</Link></div>
           {names.length > 0 && <p className="muted"><bdi>{names.join(', ')}</bdi></p>}
           {d.returned && <p className="voice" role="status">המנחה החזירה את המשוב הזה לעריכה. אחרי התיקון צריך להגיש שוב.</p>}
-          <FeedbackForm scores={d.scores} note={d.note} showMissing={showMissing} onScores={(scores) => change({ scores })} onNote={(note) => change({ note })}
-            noteLabel="הערות לצוות: מה היה חזק, ומה נשאר לך פתוח">
-            <MapQuestions value={d.maps} onChange={(maps) => change({ maps })} theirs={theirs} ours={ours} onOpen={wide ? undefined : setMapOpen} />
-          </FeedbackForm>
+          <div className="row between">
+            <p className="fb-step">שלב {step} מתוך 2: {step === 1 ? 'דירוג ההצגה' : own ? 'שתי שאלות על המפות' : 'שאלה על המפה'}</p>
+            {step === 2 && <button className="link-btn" onClick={() => goTo(1)}>חזרה לדירוג</button>}
+          </div>
+          {step === 1
+            ? <FeedbackForm scores={d.scores} note={d.note} showMissing={showMissing} onScores={(scores) => change({ scores })} onNote={(note) => change({ note })}
+                noteLabel="הערות לצוות: מה היה חזק, ומה נשאר לך פתוח" />
+            : <MapQuestions value={d.maps} onChange={(maps) => change({ maps })} theirs={theirs} ours={ours} onOpen={wide ? undefined : setMapOpen} />}
           <div className="fb-actions">
             <div className="row" style={{ flexWrap: 'nowrap' }}>
-              <button className="btn" onClick={ask}>הגשת המשוב</button>
+              {step === 1 ? <button className="btn" onClick={() => goTo(2)}>{own ? 'לשתי השאלות הבאות' : 'לשאלה הבאה'}</button>
+                : <button className="btn" onClick={ask}>הגשת המשוב</button>}
               <button className="btn secondary" onClick={saveDraft}>שמירה כטיוטה</button>
-              <button className="btn secondary fb-mapbtn" onClick={() => setMapOpen('theirs')}>המפות</button>
+              {step === 2 && <button className="btn secondary fb-mapbtn" onClick={() => setMapOpen('theirs')}>המפות</button>}
             </div>
             {err && <p className="error" role="alert">{err}</p>}
-            <p className={saveState === 'failed' ? 'error' : 'muted small'} role="status">{saveState === 'saving' ? 'שומר טיוטה…' : saveState === 'saved' ? 'הטיוטה נשמרה' : saveState === 'failed' ? 'הטיוטה לא נשמרה. כדאי להשאיר את הדף פתוח ולבדוק את החיבור.' : 'הדירוג וההערות: רק המנחה רואה. התשובות על המפות יעברו גם לצוות, בלי שמות.'}</p>
+            <p className={saveState === 'failed' ? 'error' : 'muted small'} role="status">{saveState === 'saving' ? 'שומר טיוטה…' : saveState === 'saved' ? 'הטיוטה נשמרה' : saveState === 'failed' ? 'הטיוטה לא נשמרה. כדאי להשאיר את הדף פתוח ולבדוק את החיבור.' : step === 1 ? 'רק המנחה רואה את הדירוג ואת ההערות.' : 'התשובות על המפות יעברו גם לצוות, בלי שמות.'}</p>
           </div>
         </div>
         {wide && <aside className="fb-side" aria-label="המפות"><BothMaps theirs={theirs} ours={ours} /></aside>}
